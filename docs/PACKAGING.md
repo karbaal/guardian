@@ -2,7 +2,7 @@
 
 Fedora 45 is the initial build and verification target. Build in a disposable
 Fedora 45 container or clean buildroot. Install RPM tooling, Fedora Python RPM
-macros, Python development packages, pytest, setuptools, wheel, desktop-file-utils
+macros, systemd RPM macros, Python development packages, pytest, setuptools, wheel, desktop-file-utils
 and AppStream. See the [CI workflow](../.github/workflows/check.yml) for the build
 environment package list.
 
@@ -14,6 +14,10 @@ Use a higher RPM release for a local upgrade fixture. Inspect dependencies with
 Run `packaging/fedora/test-lifecycle.sh OLD_RPM NEW_RPM` inside a disposable
 Fedora test environment. It uses DNF for dependency resolution and checks
 installation, upgrade, CLI and desktop entry points, metadata and removal.
+It also starts the packaged user daemon on a private session bus and checks
+its status, singleton behavior and rejection of an expired warning response.
+The Fedora package ships the charging D-Bus service and authorization policy
+alongside the opt-in user unit.
 
 [Fedora Packaging Guidelines](https://docs.fedoraproject.org/en-US/packaging-guidelines/)
 

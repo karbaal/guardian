@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add authenticated Fedora charge-limit application and driver readback.
+  Supported charging overrides retain a verified restoration target.
+- Add an opt-in graphical-session monitor with live profiles, countdowns,
+  and capability-gated logind power actions. Automatic actions start disabled.
+
 - Refine the Dashboard with a larger battery graphic, compact measurement cards,
   prominent profile status and direct charging controls. Move profile operations
   into contextual menus and group simulator controls under Developer Mode.

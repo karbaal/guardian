@@ -128,7 +128,21 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   actions. Exercise the 20% and 60-second scenario, explicit opt-in, permission
   failure, inhibitors, AC recheck, and duplicate dispatch prevention with
   synthetic readings and a fake dispatcher.
-- [ ] Verify the packaged monitor lifecycle and launcher in isolated Fedora.
+- [x] Build local RPM/SRPM release 9 from `e784391`. Verify the isolated
+  Fedora upgrade, monitor startup and singleton behavior, stale response
+  rejection, desktop launcher and warning entry point, installed GTK tests,
+  and package removal. RPM lint reported zero errors.
+- [x] Pass 52 repository tests, packaged GTK tests, Ruff formatting and lint,
+  mypy, and all four live CLI smoke checks. PyGObject emitted Python 3.15
+  deprecation warnings during the GTK suites.
+- [x] Run a notification-only transient unit in the Fedora graphical session
+  with no Guardian window. The monitor registered on D-Bus, collected live
+  readings, and released its name at stop. No local RPM installation was used.
+- [x] Run the headless service loop against a synthetic 20% battery and a
+  fake logind backend. It dispatched exactly one mocked hibernate at 60.4
+  seconds with no GTK process.
+- [ ] Verify visible lock-screen behavior on native GNOME after the approved
+  local upgrade. The service and countdown run without a GTK process.
 - [ ] With approval for the local install and hardware write, verify the
   configured 60% setting and inspect persistence across approved events.
 - [ ] Verify the 20% and 60-second hibernate workflow on the host after

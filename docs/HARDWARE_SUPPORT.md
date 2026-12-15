@@ -32,13 +32,17 @@ Neither interface provided evidence of manual pause/resume on this system.
 The Linux ABI distinguishes normal threshold-controlled charging, inhibit
 while on AC, and forced discharge. UPower documents a toggle for its
 configured thresholds. These interfaces describe different capabilities.
-Guardian exposes pause, resume and temporary full charging in simulation.
-Live controls remain disabled until a supported write and readback path is
-validated and authorized.
+The Fedora package enables live Pause and Resume only when the driver exposes
+both `auto` and `inhibit-charge`. Temporary full charging uses a separate
+end-limit control and requires a verified restoration target. The Linux ABI
+uses percentages, and some drivers round to supported hardware values.
+Guardian verifies the observed setting and reports effective ranges or steps
+as unknown when the driver does not expose them. A later change may come from
+the driver, firmware, or another manager. Guardian reports the observed drift
+and offers an explicit Reapply operation.
 
 - [Linux power supply sysfs ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power)
 - [UPower Device API](https://upower.freedesktop.org/docs/Device.html)
-
 
 ## Hibernation on Fedora
 

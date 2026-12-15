@@ -9,10 +9,8 @@
 | 0.5.0 | Optional background monitoring and protection policies |
 | 1.0.0 | Validated stable Fedora release |
 
-The current GTK milestone includes a simulator for editable profiles and
-manual charging controls. A separate Fedora milestone will verify which
-hardware supports charge targets and which supports pause/resume. The
-default software alert threshold remains 20%.
-Power actions will require confirmation, with timeout execution available
-only by explicit opt-in. See the [approved plan](PLAN.md) and
-[distribution roadmap](DISTRIBUTION.md).
+The current local Fedora build includes charging controls and opt-in
+graphical-session protection. See the [verification checklist](PROGRESS.md)
+for hardware and packaging results. Hardware-specific charge behavior,
+hibernate and resume support, and release readiness require validation on the
+target system. The [distribution roadmap](DISTRIBUTION.md) covers publication.
