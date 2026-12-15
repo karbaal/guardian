@@ -273,6 +273,13 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   isolated Fedora upgrade, preference preservation, desktop entry, daemon
   and removal checks. Confirm an extracted release 13 process identifies
   release 12 as the installed host package.
-- [ ] Verify the RPM upgrade and installed desktop entry on the host.
+- [x] Verify the manual host upgrade to release 13 with RPM file verification
+  and matching preference checksums. Close the prior instance and launch the
+  installed desktop entry. Confirm the product version in the live About dialog
+  and the full release and build commit through `guardian --version`. The
+  charging service reports the same build.
+- [x] Observe the installed release reporting an unsupported remote session
+  when a profile requests a different threshold. The driver remained at 60%
+  on AC. The battery reported idle or brief discharge during observation.
 - [ ] Authenticate through GNOME and verify a hardware threshold change and
   restoration using the installed application.
