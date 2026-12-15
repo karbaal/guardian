@@ -170,5 +170,15 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   source disagreement, restart behavior and safe preference migration.
 - [ ] Verify the limit and charging state after a physical reconnect, and
   verify temporary-full override restoration on the test laptop with approval.
-- [ ] Verify candidate Fedora packaging, historical upgrade, user-data
-  preservation, process lifecycle and removal. Prepare local release assets.
+- [x] Build local RPM/SRPM release 10 from `8a9d8cc`. Verify clean install,
+  upgrade from release 9, byte-for-byte synthetic profile and preference
+  preservation, packaged GTK and launcher, daemon lifecycle and removal.
+  RPM lint reported zero errors. Local RPM, SRPM, source archive, release notes
+  and checksums are staged together outside Git.
+- [x] Pass 58 repository tests, five installed GTK tests, Ruff and mypy.
+  A headless stabilized service issued one mocked hibernate at 60.7 seconds.
+  A transient native Fedora unit continued collecting through a service
+  restart and released its session bus name on stop.
+- [ ] Install release 10 system-wide after explicit approval. Retest the
+  installed build. Keep automatic actions off until authorized and the target
+  action is verified.
