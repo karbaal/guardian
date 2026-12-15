@@ -28,7 +28,7 @@ sudo dnf remove karbaal-guardian
 sudo dnf copr disable OWNER/PROJECT
 ```
 
-[ Fedora COPR documentation ](https://docs.pagure.org/copr.copr/)
+[Fedora COPR documentation](https://docs.pagure.org/copr.copr/)
 
 ## Future channels
 

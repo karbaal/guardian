@@ -15,4 +15,4 @@ Run `packaging/fedora/test-lifecycle.sh OLD_RPM NEW_RPM` inside a disposable
 Fedora test environment. It uses DNF for dependency resolution and checks
 installation, upgrade, CLI and desktop entry points, metadata and removal.
 
-[ Fedora Packaging Guidelines ](https://docs.fedoraproject.org/en-US/packaging-guidelines/)
+[Fedora Packaging Guidelines](https://docs.fedoraproject.org/en-US/packaging-guidelines/)

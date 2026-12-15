@@ -12,5 +12,5 @@
 - [ ] Fedora RPM spec, RPM and SRPM builds.
 - [ ] Isolated RPM installation, upgrade and removal.
 - [x] Contributor, security and release preparation.
-- [ ] GitHub CI, COPR and future distribution documentation.
+- [x] GitHub CI, COPR and future distribution documentation.
 - [ ] Final local readiness review.
