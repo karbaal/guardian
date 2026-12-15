@@ -87,4 +87,6 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   mismatched readback, and manual recovery.
 - [x] Check Fedora hardware capabilities without writing settings. Update the
   implementation plan and roadmap with authorization and recovery boundaries.
+- [x] Verify all 28 tests on Fedora GNOME. Build release 5 from `0f71ae4`
+  and verify the upgrade, packaged GTK tests, and launcher in rootless Fedora.
 - [ ] User review before any real charging or power-action backend is enabled.
