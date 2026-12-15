@@ -259,14 +259,20 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   and the registered Polkit action and its active-local administrator policy.
   The available GNOME user session is active, remote and seatless. The GTK
   launcher process runs in a user-manager scope. Polkit refused its request
-  without a challenge. GNOME Shell logs also showed authentication-agent
-  activity for a separate system authentication request.
+  without a challenge. An independent interactive Polkit check against the
+  same GTK process was also denied. GNOME Shell logs showed authentication
+  agent activity for a separate system authentication request.
 - [x] Add a native About dialog and CLI version reporting. Embed RPM build
   metadata from the source archive and report running and installed builds
   independently in diagnostics.
 - [x] Check profile limit requests without interaction and let users request
   system authentication explicitly. Surface session, agent, cancellation,
   policy and hardware errors while retaining the driver-reported limit.
+- [x] Pass 76 repository tests, Ruff and mypy. Build and verify RPM/SRPM
+  release 13 from `f902e65`. Pass 24 tests against the extracted RPM and the
+  isolated Fedora upgrade, preference preservation, desktop entry, daemon
+  and removal checks. Confirm an extracted release 13 process identifies
+  release 12 as the installed host package.
 - [ ] Verify the RPM upgrade and installed desktop entry on the host.
 - [ ] Authenticate through GNOME and verify a hardware threshold change and
   restoration using the installed application.
