@@ -24,8 +24,8 @@ See the [hardware notes](docs/HARDWARE_SUPPORT.md) for source interpretation.
 
 ## Desktop
 
-**Dashboard** shows battery charge, charging status, health, power, and
-Guardian's alert status. Expand **Battery Details** for capacity, energy, and
+**Dashboard** shows battery charge and state, compact health and power cards,
+profile status, and direct charging controls on supported previews. Expand **Battery Details** for capacity, energy, and
 cycle readings when available. Open **Settings → Hardware Diagnostics** for
 threshold evidence, source availability, and expandable measurement sources.
 
@@ -33,8 +33,9 @@ threshold evidence, source availability, and expandable measurement sources.
 
 **Protection** offers Desk (60% maximum, 20% warning), Balanced (80%, 20%),
 Travel (100%, 15%), and Custom profiles. In the simulator you can edit and
-save profiles, create or duplicate them, and try temporary charging overrides
-from the Dashboard. The preview library is separate from the real notification
+save profiles from their three-dot menus, create new profiles with
+**New Profile**, and try temporary charging overrides from the Dashboard.
+Simulation controls appear under **Settings → Developer Mode**. The preview library is separate from the real notification
 preference. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
 to try these controls and the seven Dashboard states.
 

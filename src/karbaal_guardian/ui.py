@@ -124,8 +124,11 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.pages["dashboard"].add(self.dashboard_empty)
         self.dashboard_protection = Adw.PreferencesGroup()
         self.protection_link = Adw.ActionRow(
-            title=_("Battery protection"), activatable=True, use_markup=False
+            title=_("Live alert settings"), activatable=True, use_markup=False
         )
+        self.protection_icon = Gtk.Image.new_from_icon_name("security-high-symbolic")
+        self.protection_icon.set_pixel_size(26)
+        self.protection_link.add_prefix(self.protection_icon)
         self.protection_link.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
         self.protection_link.connect(
             "activated", lambda *_: self.stack.set_visible_child_name("protection")
@@ -211,6 +214,10 @@ class GuardianWindow(Adw.ApplicationWindow):
             self._update_protection_status()
 
     def _update_protection_status(self) -> None:
+        if self.simulation:
+            profile = self.profile_picker.selected
+            self.protection_link.set_title(_(profile.name))
+            self.protection_icon.set_from_icon_name(profile.icon)
         if self.live is not None and self.live.paused:
             status = _("Automatic updates paused")
         elif self.report is None or not self.report.batteries:
@@ -219,6 +226,8 @@ class GuardianWindow(Adw.ApplicationWindow):
             status = _("Low-battery alerts off")
         else:
             status = _("Low-battery alerts at %(threshold)s%%") % {"threshold": self.threshold}
+        if self.simulation:
+            status = _("Active simulated profile · %(status)s") % {"status": status}
         self.protection_link.set_subtitle(status)
 
     def _notification_settings(self) -> None:
@@ -296,7 +305,9 @@ class GuardianWindow(Adw.ApplicationWindow):
             self.live.refresh()
 
     def _simulation_settings(self) -> None:
-        group = Adw.PreferencesGroup(title=_("Battery simulation"))
+        group = Adw.PreferencesGroup(
+            title=_("Developer Mode"), description=_("Simulated battery readings")
+        )
         self.simulated_preview = Adw.ComboRow(
             title=_("Dashboard preview"),
             model=Gtk.StringList.new(
@@ -523,8 +534,8 @@ class GuardianWindow(Adw.ApplicationWindow):
                     summary.set_title(name)
                 dashboard.add(summary)
                 self.summaries[name] = summary
-            dashboard.add(self.charging_controls)
             dashboard.add(self.dashboard_protection)
+            dashboard.add(self.charging_controls)
         observed = self.charging_controls.observed
         for name, sources in batteries.items():
             simulated_limit = (

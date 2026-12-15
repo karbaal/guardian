@@ -24,8 +24,8 @@ From the source checkout, launch the simulator with the development environment.
 .venv/bin/python tools/simulate_battery.py
 ```
 
-Open **Settings → Battery simulation → Adjust simulated readings**. The simulator starts at 21%,
-discharging, with AC disconnected. Change the simulated charge to 20% to
+Open **Settings → Developer Mode → Adjust simulated readings**. The simulator
+starts at 21%, discharging, with AC disconnected. Change the simulated charge to 20% to
 trigger one alert. Change it to 19% to confirm that the alert does not repeat.
 Return to 21%, enable simulated AC power and reduce the charge to 20%.
 Disconnect simulated AC to start a new discharge episode. Change the simulated
@@ -43,16 +43,18 @@ countdown and leaves the warning open. Any action dispatch is reported with a
 simulation toast.
 
 For profile review, open **Protection** and select Desk, Balanced, Travel, or
-Custom. Use **Edit Selected Profile** or **New Profile** to edit thresholds, icons,
-notifications and simulated protective options. The preview profiles and
-selection survive restart in the separate `simulation-profiles.json` file.
-The **Dashboard preview** selector in Settings offers charging, simulated verified
-limit, discharging, low, critical, full, and unavailable presets. Reopen
+Custom. Use **New Profile** or the card’s three-dot menu to edit thresholds, icons,
+notifications and simulated protective options. The card border and **Active**
+badge mark the selected profile. Preview profiles and selection survive
+restart in the separate `simulation-profiles.json` file. The **Dashboard
+preview** selector in **Settings → Developer Mode** offers charging, simulated
+verified limit, discharging, low, critical, full, and unavailable presets. Reopen
 Dashboard after selecting a preset. Use **Adjust simulated readings** to
 compare AC connected and disconnected, or a verified and unverified limit.
-With simulated AC connected, try Pause, Resume, or a temporary 100% target
-under **Dashboard → Charging controls**. **Simulated charging hardware**
-lets you turn off individual capabilities or fail the next readback. Unplugging
+With simulated AC connected, use **Pause Charging**, **Resume Charging**, or
+**Charge to 100%** directly under **Dashboard → Charging controls**.
+**Simulated charging hardware** lets you turn off individual capabilities or
+fail the next readback. Unplugging
 requests a return to the profile. A failed restoration remains visible for
 manual retry. Closing the simulator discards all overrides.
 
@@ -62,6 +64,6 @@ readings unavailable** to preview missing data. At narrow widths the navigation
 moves to the bottom bar. The desktop follows the GNOME appearance. GTK tests
 exercise both color schemes with application-local overrides.
 
-The simulator labels the window, measurements and alerts as simulated. It uses
-in-memory readings and overrides and starts without initializing any hardware
+Developer Mode appears only in the simulator, which labels the window,
+measurements and alerts as simulated. It uses in-memory readings and overrides and starts without initializing any hardware
 adapter or system battery monitor. The helper is available in the source checkout.

@@ -29,6 +29,7 @@ def test_window_updates_and_exposes_pages(tmp_path):
     window = app.get_active_window()
     try:
         assert set(window.pages) == {"dashboard", "protection", "settings"}
+        assert not hasattr(window, "simulated_preview")
         for name in window.pages:
             window.stack.set_visible_child_name(name)
             assert window.stack.get_visible_child_name() == name
@@ -59,8 +60,8 @@ def test_window_updates_and_exposes_pages(tmp_path):
         second = window.summaries["BAT1"]
         assert first.get_title() == "BAT0"
         assert first.percentage.get_label() == "60%"
-        assert not first.health_row.get_visible()
-        assert not first.power_row.get_visible()
+        assert not first.health_card.get_visible()
+        assert not first.power_card.get_visible()
         assert not first.details.get_visible()
         assert second.get_title() == "BAT1"
         assert not second.percentage.get_visible()
@@ -129,7 +130,7 @@ def test_live_monitor_coalesces_events_and_stops():
 
 def test_simulation_and_native_notifications(tmp_path, monkeypatch):
     pytest.importorskip("gi")
-    from karbaal_guardian.ui import Gtk, GuardianApplication
+    from karbaal_guardian.ui import Adw, Gtk, GuardianApplication
 
     Gtk.init_check()
     from gi.repository import Gdk, Gio
@@ -153,6 +154,8 @@ def test_simulation_and_native_notifications(tmp_path, monkeypatch):
     try:
         assert window.alert_threshold.get_value() == 20
         assert window.report.external_power_source == "Simulated"
+        developer_mode = window.simulated_preview.get_ancestor(Adw.PreferencesGroup)
+        assert developer_mode.get_title() == "Developer Mode"
         assert notifications == []
         window.simulated_charge.set_value(20)
         assert [identifier for identifier, _ in notifications] == [
@@ -231,8 +234,8 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             assert summary.indicator.get_fraction() == pytest.approx(level / 100)
             assert summary.status.get_label() == label
         assert summary.indicator.has_css_class("guardian-battery-critical")
-        assert summary.health.get_label() == "92%"
-        assert summary.power.get_label() == "7.4 W"
+        assert summary.health_card.value.get_label() == "92%"
+        assert summary.power_card.value.get_label() == "7.4 W"
         assert summary.detail_rows["cycles"][1].get_label() == "120"
         assert not summary.detail_rows["full_Ah"][0].get_visible()
 
@@ -241,8 +244,8 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         window.simulated_ac.set_active(True)
         assert summary.details.get_expanded()
         assert summary.status.get_label() == "Charging"
-        assert summary.power_row.get_title() == "Charging power"
-        assert summary.power.get_label() == "23.8 W"
+        assert summary.power_card.label.get_label() == "Charging power"
+        assert summary.power_card.value.get_label() == "23.8 W"
 
         window._show_diagnostics(None)
         assert window.diagnostics is not None
@@ -262,8 +265,23 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             card.set_active(True)
             assert (picker.selected.maximum, window.threshold) == limits
             assert sum(item.get_active() for item in picker.cards) == 1
+
+        def activate_profile_action(name, profile=None):
+            index = picker.library.profiles.index(profile or picker.selected)
+            menu_button = picker.cards[index].get_parent().get_last_child()
+            assert isinstance(menu_button, Gtk.MenuButton)
+            assert menu_button.activate_action(f"profile.{name}", None)
+
+        activate_profile_action("edit", picker.library.profiles[0])
+        editor = picker.editor
+        editor.name.set_text("Desk Review")
+        editor.save.emit("clicked")
+        wait_for(lambda: picker.editor is None)
+        assert picker.selected.id == "travel"
+        assert picker.library.profiles[0].name == "Desk Review"
+
         picker.cards[3].set_active(True)
-        picker._edit(None)
+        activate_profile_action("edit")
         editor = picker.editor
         wait_for(lambda: editor.get_content().get_mapped())
         editor.maximum.set_value(72)
@@ -342,22 +360,17 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert picker.selected.name == "Weekend"
         assert picker.selected.action is PowerAction.HIBERNATE
         assert picker.selected.automatic_fallback
-        picker._edit(None)
-        picker.editor._duplicate(None)
-        wait_for(lambda: picker.editor is None)
+        activate_profile_action("duplicate")
         assert picker.selected.name == "Copy of Weekend"
         assert not picker.selected.automatic_fallback
         duplicate_id = picker.selected.id
-        picker._edit(None)
-        editor = picker.editor
-        wait_for(lambda: editor.get_content().get_mapped())
-        editor._delete(None)
-        confirmation = editor.get_visible_dialog()
+        activate_profile_action("delete")
+        confirmation = window.get_visible_dialog()
         assert confirmation.get_heading() == "Delete this profile?"
         assert activate_response(confirmation, "Delete")
-        wait_for(lambda: picker.editor is None)
+        wait_for(lambda: window.get_visible_dialog() is None)
         assert duplicate_id not in {profile.id for profile in picker.library.profiles}
-        picker._restore(None)
+        activate_profile_action("restore")
         restoration = window.get_visible_dialog()
         assert activate_response(restoration, "Restore Defaults")
         wait_for(lambda: window.get_visible_dialog() is None)
@@ -375,7 +388,10 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert window.dashboard_empty.get_visible()
         assert window.dashboard_message.get_label() == "Battery readings unavailable"
         assert window.summaries == {}
-        assert window.protection_link.get_subtitle() == "Waiting for battery readings"
+        assert window.protection_link.get_title() == "Weekend"
+        assert window.protection_link.get_subtitle() == (
+            "Active simulated profile · Waiting for battery readings"
+        )
 
         assert not window.bottom_switcher.get_reveal()
         narrow_window = GuardianWindow(app)
@@ -387,6 +403,16 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert 0 < narrow_window.get_width() <= 400
         narrow_window.protection_link.activate()
         assert narrow_window.stack.get_visible_child_name() == "protection"
+        narrow_picker = narrow_window.profile_picker
+        active_card = narrow_picker.cards[-1]
+        wait_for(lambda: active_card.get_mapped())
+        assert narrow_window.get_width() <= 400
+        assert active_card.grab_focus()
+        assert active_card.get_parent().has_css_class("active")
+        assert window.charging_controls.pause.get_parent() == window.charging_controls.quick_actions
+        assert (
+            window.charging_controls.resume.get_parent() == window.charging_controls.quick_actions
+        )
 
         for scheme, dark in (
             (Adw.ColorScheme.FORCE_LIGHT, False),

@@ -7,7 +7,7 @@ from gettext import gettext as _
 from pathlib import Path
 from uuid import uuid4
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, Gio, GObject, Gtk, Pango
 
 from .profile_store import ProfileConflict, load_profiles, save_profiles
 from .protection import PROFILE_ICONS, AcknowledgmentMode, PowerAction, Profile, ProfileLibrary
@@ -17,15 +17,30 @@ LOG = logging.getLogger(__name__)
 
 PROFILE_CSS = """
 .guardian-profile-card {
-  padding: 10px 12px;
   border: 1px solid transparent;
   border-radius: 12px;
 }
-.guardian-profile-card check {
-  margin-right: 6px;
-}
-.guardian-profile-card:checked {
+.guardian-profile-card.active {
   border-color: @accent_color;
+}
+.guardian-profile-select {
+  padding: 8px 10px;
+}
+.guardian-profile-select check,
+.guardian-profile-select radio {
+  opacity: 0;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  -gtk-icon-size: 0;
+}
+.guardian-profile-badge {
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 6px;
+  padding: 1px 5px;
 }
 """
 
@@ -63,8 +78,8 @@ class ProfilePicker(Adw.PreferencesGroup):
             min_children_per_line=1,
             max_children_per_line=2,
             homogeneous=True,
-            column_spacing=10,
-            row_spacing=10,
+            column_spacing=8,
+            row_spacing=8,
         )
         self.add(self.flow)
         self.message = Gtk.Label(wrap=True, xalign=0, css_classes=["error"])
@@ -72,16 +87,9 @@ class ProfilePicker(Adw.PreferencesGroup):
         self.message.set_label(_("Could not load preview profiles. The saved file was preserved."))
         self.add(self.message)
         if self.editable:
-            manage = Adw.PreferencesGroup()
-            for title, callback in (
-                (_("Edit Selected Profile"), self._edit),
-                (_("New Profile"), self._new),
-                (_("Restore Built-in Defaults"), self._restore),
-            ):
-                row = Adw.ButtonRow(title=title)
-                row.connect("activated", callback)
-                manage.add(row)
-            self.add(manage)
+            new_profile = Gtk.Button(label=_("New Profile"), valign=Gtk.Align.CENTER)
+            new_profile.connect("clicked", self._new)
+            self.set_header_suffix(new_profile)
         self._build_cards()
 
     @property
@@ -93,33 +101,87 @@ class ProfilePicker(Adw.PreferencesGroup):
             self.flow.remove(child)
         self.cards.clear()
         for profile in self.library.profiles:
-            card = Gtk.CheckButton(css_classes=["card", "guardian-profile-card"])
-            if self.cards:
-                card.set_group(self.cards[0])
-            self.cards.append(card)
-            content = Gtk.Box(spacing=10)
-            icon = Gtk.Image.new_from_icon_name(profile.icon)
-            icon.set_pixel_size(22)
-            content.append(icon)
-            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            for value, classes in (
-                (_(profile.name), ["heading"]),
-                (_(profile.description), ["dim-label", "caption"]),
-                (_threshold_text(profile.maximum, profile.warning), ["caption", "numeric"]),
-            ):
-                label = Gtk.Label(label=value, xalign=0, wrap=True, css_classes=classes)
-                label.set_max_width_chars(23)
-                labels.append(label)
-            content.append(labels)
-            card.set_child(content)
-            card.update_property(
-                [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.DESCRIPTION],
-                [_(profile.name), _threshold_text(profile.maximum, profile.warning)],
-            )
-            child = Gtk.FlowBoxChild(child=card, focusable=False)
-            self.flow.append(child)
-            card.set_active(profile.id == self.library.active_id)
-            card.connect("toggled", self._select, profile.id)
+            self._add_card(profile)
+
+    def _add_card(self, profile: Profile) -> None:
+        shell = Gtk.Box(css_classes=["card", "guardian-profile-card"])
+        card = Gtk.CheckButton(css_classes=["guardian-profile-select"], hexpand=True)
+        if self.cards:
+            card.set_group(self.cards[0])
+        self.cards.append(card)
+        shell.append(card)
+
+        content = Gtk.Box(spacing=8)
+        icon = Gtk.Image.new_from_icon_name(profile.icon)
+        icon.set_pixel_size(32)
+        content.append(icon)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        heading = Gtk.Box(spacing=5)
+        name = Gtk.Label(
+            label=_(profile.name),
+            xalign=0,
+            ellipsize=Pango.EllipsizeMode.END,
+            max_width_chars=24,
+            css_classes=["heading"],
+        )
+        badge = Gtk.Label(label=_("Active"), css_classes=["caption", "guardian-profile-badge"])
+        heading.append(name)
+        heading.append(badge)
+        labels.append(heading)
+        for value, classes in (
+            (_(profile.description), ["dim-label", "caption"]),
+            (_threshold_text(profile.maximum, profile.warning), ["caption", "numeric"]),
+        ):
+            label = Gtk.Label(label=value, xalign=0, wrap=True, css_classes=classes)
+            label.set_max_width_chars(24)
+            labels.append(label)
+        content.append(labels)
+        card.set_child(content)
+        card.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.DESCRIPTION],
+            [_(profile.name), _threshold_text(profile.maximum, profile.warning)],
+        )
+        if self.editable:
+            shell.append(self._profile_menu(profile))
+        self.flow.append(Gtk.FlowBoxChild(child=shell, focusable=False))
+        card.connect("toggled", self._style_card, shell, badge)
+        card.set_active(profile.id == self.library.active_id)
+        self._style_card(card, shell, badge)
+        card.connect("toggled", self._select, profile.id)
+
+    @staticmethod
+    def _style_card(card: Gtk.CheckButton, shell: Gtk.Box, badge: Gtk.Label) -> None:
+        badge.set_visible(card.get_active())
+        if card.get_active():
+            shell.add_css_class("active")
+        else:
+            shell.remove_css_class("active")
+
+    def _profile_menu(self, profile: Profile) -> Gtk.MenuButton:
+        menu = Gio.Menu()
+        actions = Gio.SimpleActionGroup()
+        for name, title, callback, enabled in (
+            ("edit", _("Edit"), self._edit, True),
+            ("duplicate", _("Duplicate"), self._duplicate, True),
+            ("delete", _("Delete"), self._delete, len(self.library.profiles) > 1),
+            ("restore", _("Restore Built-in Defaults"), self._restore, True),
+        ):
+            action = Gio.SimpleAction.new(name, None)
+            action.set_enabled(enabled)
+            action.connect("activate", callback, profile)
+            actions.add_action(action)
+            menu.append(title, f"profile.{name}")
+        label = _("Actions for %(profile)s") % {"profile": _(profile.name)}
+        button = Gtk.MenuButton(
+            icon_name="view-more-symbolic",
+            tooltip_text=label,
+            menu_model=menu,
+            valign=Gtk.Align.CENTER,
+            css_classes=["flat"],
+        )
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        button.insert_action_group("profile", actions)
+        return button
 
     def _update(self, library: ProfileLibrary, *, rebuild: bool = True) -> bool:
         if self.path is not None:
@@ -138,6 +200,13 @@ class ProfilePicker(Adw.PreferencesGroup):
         self.library = library
         if rebuild:
             self._build_cards()
+            if self.get_mapped():
+                active_index = next(
+                    index
+                    for index, profile in enumerate(library.profiles)
+                    if profile.id == library.active_id
+                )
+                self.cards[active_index].grab_focus()
         self.emit("profile-changed")
         return True
 
@@ -153,8 +222,29 @@ class ProfilePicker(Adw.PreferencesGroup):
             else:
                 self._build_cards()
 
-    def _edit(self, _row) -> None:
-        self._open_editor(self.selected, existing=True)
+    def _edit(self, _action, _parameter, profile: Profile) -> None:
+        self._open_editor(profile, existing=True)
+
+    def _duplicate(self, _action, _parameter, profile: Profile) -> None:
+        duplicate = replace(
+            profile,
+            id=uuid4().hex,
+            name=_("Copy of %s") % _(profile.name),
+            automatic_fallback=False,
+        )
+        self._update(self.library.save(duplicate))
+
+    def _delete(self, _action, _parameter, profile: Profile) -> None:
+        dialog = Adw.AlertDialog(
+            heading=_("Delete this profile?"),
+            body=_(profile.name),
+        )
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("delete", _("Delete"))
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_close_response("cancel")
+        dialog.connect("response::delete", lambda *_: self._update(self.library.delete(profile.id)))
+        dialog.present(self)
 
     def _new(self, _row) -> None:
         self._open_editor(
@@ -176,7 +266,7 @@ class ProfilePicker(Adw.PreferencesGroup):
         self.editor = None
         return False
 
-    def _restore(self, _row) -> None:
+    def _restore(self, _action, _parameter, _profile) -> None:
         dialog = Adw.AlertDialog(
             heading=_("Restore built-in profiles?"),
             body=_(
@@ -215,6 +305,7 @@ class ProfileEditor(Adw.Window):
         )
         self.picker = picker
         self.profile = profile
+        self.existing = existing
         bar = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
         cancel = Gtk.Button(label=_("Cancel"))
         cancel.connect("clicked", lambda *_: self.close())
@@ -300,20 +391,6 @@ class ProfileEditor(Adw.Window):
         self.notify.connect("notify::active", self._action_changed)
         self._set_action_sensitivity()
 
-        if existing:
-            operations = Adw.PreferencesGroup()
-            duplicate = Adw.ButtonRow(title=_("Duplicate Profile"))
-            duplicate.connect("activated", self._duplicate)
-            operations.add(duplicate)
-            delete = Adw.ButtonRow(
-                title=_("Delete Profile"),
-                sensitive=len(picker.library.profiles) > 1,
-                css_classes=["destructive-action"],
-            )
-            delete.connect("activated", self._delete)
-            operations.add(delete)
-            page.add(operations)
-
     @staticmethod
     def _spin(group, title: str, value: int, minimum: int, maximum: int) -> Adw.SpinRow:
         row = Adw.SpinRow.new_with_range(minimum, maximum, 1)
@@ -360,16 +437,11 @@ class ProfileEditor(Adw.Window):
     def _save(self, _button) -> None:
         draft = self._draft()
         if draft.name:
-            self._commit(self.picker.library.save(draft))
-
-    def _duplicate(self, _row) -> None:
-        duplicate = replace(
-            self._draft(),
-            id=uuid4().hex,
-            name=_("Copy of %s") % (self.name.get_text().strip() or self.profile.name),
-            automatic_fallback=False,
-        )
-        self._commit(self.picker.library.save(duplicate))
+            library = self.picker.library
+            updated = library.save(draft)
+            if self.existing:
+                updated = replace(updated, active_id=library.active_id)
+            self._commit(updated)
 
     def _commit(self, library: ProfileLibrary) -> None:
         if self.picker._update(library):
@@ -377,14 +449,3 @@ class ProfileEditor(Adw.Window):
         else:
             self.error.set_title(self.picker.message.get_label())
             self.error.set_visible(True)
-
-    def _delete(self, _row) -> None:
-        dialog = Adw.AlertDialog(heading=_("Delete this profile?"))
-        dialog.add_response("cancel", _("Cancel"))
-        dialog.add_response("delete", _("Delete"))
-        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
-        dialog.set_close_response("cancel")
-        dialog.connect(
-            "response::delete", lambda *_: self._commit(self.picker.library.delete(self.profile.id))
-        )
-        dialog.present(self)

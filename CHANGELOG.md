@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refine the Dashboard with a larger battery graphic, compact measurement cards,
+  prominent profile status and direct charging controls. Move profile operations
+  into contextual menus and group simulator controls under Developer Mode.
 - Add Standard, Persistent, and Strict low-battery acknowledgment modes with
   a dedicated warning window and simulated protective-action countdown.
 - Add a persistent simulator profile library, native profile editor, and

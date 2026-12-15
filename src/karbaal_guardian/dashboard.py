@@ -21,20 +21,21 @@ DETAIL_PRECISION = {
 DASHBOARD_CSS = """
 .guardian-battery-case {
   border: 2px solid currentColor;
-  border-radius: 12px;
-  padding: 5px;
+  border-radius: 14px;
+  padding: 6px;
 }
 .guardian-battery-tip {
   background: currentColor;
   border-radius: 0 3px 3px 0;
-  min-width: 5px;
-  min-height: 16px;
+  min-width: 7px;
+  min-height: 22px;
 }
 .guardian-battery-case trough,
 .guardian-battery-case progress {
-  min-height: 30px;
+  min-height: 43px;
   border-radius: 6px;
 }
+.guardian-measurement-card { padding: 10px 12px; }
 .guardian-battery-percentage { font-size: 2.5em; }
 .guardian-battery-positive progress { background: @success_bg_color; }
 .guardian-battery-low progress { background: @warning_bg_color; }
@@ -67,7 +68,7 @@ def battery_status(
             return _("Low battery"), "battery-low-symbolic", "low"
         return _("Discharging"), "battery-good-symbolic", ""
     if state == "Not charging":
-        return _("Not charging"), "battery-symbolic", ""
+        return _("Not charging"), "media-playback-pause-symbolic", ""
     return _("Charging status unavailable"), "dialog-question-symbolic", ""
 
 
@@ -78,6 +79,19 @@ def _value_row(title: str) -> tuple[Adw.ActionRow, Gtk.Label]:
     return row, label
 
 
+class MetricCard(Gtk.Box):
+    def __init__(self, title: str) -> None:
+        super().__init__(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=4,
+            css_classes=["card", "guardian-measurement-card"],
+        )
+        self.label = Gtk.Label(label=title, wrap=True, xalign=0, css_classes=["caption"])
+        self.value = Gtk.Label(xalign=0, css_classes=["title-3", "numeric"])
+        self.append(self.label)
+        self.append(self.value)
+
+
 class BatterySummary(Adw.PreferencesGroup):
     def __init__(self) -> None:
         super().__init__()
@@ -85,11 +99,11 @@ class BatterySummary(Adw.PreferencesGroup):
         hero_content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER
         )
-        hero_content.set_margin_top(24)
-        hero_content.set_margin_bottom(24)
+        hero_content.set_margin_top(18)
+        hero_content.set_margin_bottom(18)
         hero.append(hero_content)
 
-        self.indicator = Gtk.ProgressBar(width_request=132)
+        self.indicator = Gtk.ProgressBar(width_request=196)
         self.indicator.update_property([Gtk.AccessibleProperty.LABEL], [_("Battery charge")])
         case = Gtk.Box(css_classes=["guardian-battery-case"])
         case.append(self.indicator)
@@ -105,7 +119,7 @@ class BatterySummary(Adw.PreferencesGroup):
             css_classes=["title-1", "numeric", "guardian-battery-percentage"]
         )
         self.status = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=32)
-        self.status_icon = Gtk.Image()
+        self.status_icon = Gtk.Image(pixel_size=20)
         status_row = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
         status_row.append(self.status_icon)
         status_row.append(self.status)
@@ -113,21 +127,23 @@ class BatterySummary(Adw.PreferencesGroup):
         hero_content.append(status_row)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.append(hero)
-        metrics = Adw.PreferencesGroup()
-        content.append(metrics)
+        cards = Gtk.Box(homogeneous=True, spacing=10)
+        self.health_card = MetricCard(_("Battery health"))
+        self.power_card = MetricCard(_("Power"))
+        cards.append(self.health_card)
+        cards.append(self.power_card)
+        content.append(cards)
+        details_group = Adw.PreferencesGroup()
+        content.append(details_group)
         self.add(content)
 
-        self.health_row, self.health = _value_row(_("Battery health"))
-        self.power_row, self.power = _value_row(_("Power"))
-        metrics.add(self.health_row)
-        metrics.add(self.power_row)
         self.details = Adw.ExpanderRow(title=_("Battery Details"))
         self.detail_rows = {}
         for key in DETAIL_PRECISION:
             row, value = _value_row(METRICS[key][0])
             self.details.add_row(row)
             self.detail_rows[key] = (row, value)
-        metrics.add(self.details)
+        details_group.add(self.details)
 
     def update(
         self, sources: Mapping[Source, Battery], warning: int, simulated_limit: int | None
@@ -145,20 +161,20 @@ class BatterySummary(Adw.PreferencesGroup):
         self.status.set_label(label)
         self.status_icon.set_from_icon_name(icon)
         health = number(readings.get("health", (None,))[0])
-        self.health_row.set_visible(health is not None)
+        self.health_card.set_visible(health is not None)
         if health is not None:
-            self.health.set_label(f"{health:.0f}%")
+            self.health_card.value.set_label(f"{health:.0f}%")
         power = number(readings.get("power_W", (None,))[0])
-        self.power_row.set_visible(power is not None)
+        self.power_card.set_visible(power is not None)
         if power is not None:
-            self.power_row.set_title(
+            self.power_card.label.set_label(
                 _("Charging power")
                 if state == "Charging"
                 else _("Power draw")
                 if state == "Discharging"
                 else _("Power")
             )
-            self.power.set_label(f"{power:.1f}".removesuffix(".0") + " W")
+            self.power_card.value.set_label(f"{power:.1f}".removesuffix(".0") + " W")
 
         for key, (row, label) in self.detail_rows.items():
             value = number(readings.get(key, (None,))[0])

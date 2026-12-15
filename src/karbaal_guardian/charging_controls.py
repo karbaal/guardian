@@ -46,31 +46,27 @@ class ChargingControls(Adw.PreferencesGroup):
         self.auto_return_failed = False
         self.timer = 0
 
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.quick_actions = Gtk.Box(homogeneous=True, spacing=8)
+        self.pause = Gtk.Button(label=_("Pause Charging"))
+        self.resume = Gtk.Button(label=_("Resume Charging"))
+        self.pause.connect("clicked", self._pause)
+        self.resume.connect("clicked", self._resume)
+        self.quick_actions.append(self.pause)
+        self.quick_actions.append(self.resume)
+        content.append(self.quick_actions)
+
+        status_group = Adw.PreferencesGroup()
         self.status = Adw.ActionRow(title=_("Effective charging mode"), use_markup=False)
-        actions = Gtk.MenuButton(label=_("Controls"), valign=Gtk.Align.CENTER)
-        menu = Gtk.Popover()
-        options = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        options.set_margin_top(6)
-        options.set_margin_bottom(6)
-        options.set_margin_start(6)
-        options.set_margin_end(6)
-        self.pause = Gtk.Button(label=_("Pause Charging"), css_classes=["flat"])
-        self.full = Gtk.Button(label=_("Charge to 100% Temporarily"), css_classes=["flat"])
-        self.resume = Gtk.Button(label=_("Resume Profile Charging"), css_classes=["flat"])
-        for button, callback in (
-            (self.pause, self._pause),
-            (self.full, self._full_dialog),
-            (self.resume, self._resume),
-        ):
-            button.connect("clicked", lambda *_: menu.popdown())
-            button.connect("clicked", callback)
-            options.append(button)
-        menu.set_child(options)
-        actions.set_popover(menu)
-        self.status.add_suffix(actions)
-        self.add(self.status)
+        self.full = Gtk.Button(label=_("Charge to 100%"), valign=Gtk.Align.CENTER)
+        self.full.set_tooltip_text(_("Temporarily charge to 100%"))
+        self.full.connect("clicked", self._full_dialog)
+        self.status.add_suffix(self.full)
+        status_group.add(self.status)
         self.message = Adw.ActionRow(use_markup=False)
-        self.add(self.message)
+        status_group.add(self.message)
+        content.append(status_group)
+        self.add(content)
         self._refresh()
 
     @property
@@ -120,10 +116,10 @@ class ChargingControls(Adw.PreferencesGroup):
             observed is not None
             and (observed.mode is not ChargingMode.PROFILE or self.readback_failed)
         )
-        self.resume.set_label(
-            _("Cancel Override and Resume Profile")
+        self.resume.set_tooltip_text(
+            _("Cancel the override and resume profile charging")
             if observed is not None and observed.mode is ChargingMode.FULL
-            else _("Resume Profile Charging")
+            else _("Resume profile charging")
         )
         if observed is None:
             mode = _("Managed outside Guardian")
@@ -167,8 +163,7 @@ class ChargingControls(Adw.PreferencesGroup):
             return _("Simulated · 100%% temporarily · %(condition)s") % {"condition": condition}
         if observed.maximum != self.profile.maximum:
             return _("Simulated · Previous profile target (%s%%)") % observed.maximum
-        return _("Simulated · %(profile)s (%(maximum)s%%)") % {
-            "profile": self.profile.name,
+        return _("Simulated · Profile target (%(maximum)s%%)") % {
             "maximum": observed.maximum,
         }
 

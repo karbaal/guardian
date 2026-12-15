@@ -102,3 +102,11 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   verify all five packaged GTK tests and the launcher in rootless Fedora,
   and smoke-test all CLI commands.
 - [ ] Authorize and validate live power-action integration separately.
+
+
+## GTK interface refinement
+
+- [x] Verify the larger battery indicator, state icons, measurement cards,
+  profile status, and direct charging controls in the Fedora GNOME preview.
+- [x] Verify contextual profile operations, active card indicators, keyboard
+  focus, wide light and 360-pixel dark layouts, and simulator-only Developer Mode.
