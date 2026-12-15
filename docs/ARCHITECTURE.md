@@ -30,3 +30,9 @@ marks future controls as unavailable. The alert percentage is stored
 under `$XDG_CONFIG_HOME/karbaal-guardian/preferences.json`, with
 `~/.config` as the default configuration root. The development launcher
 injects synthetic snapshots and keeps its preferences in memory.
+
+Profile previews are window-local GTK state. In the simulator they supply the
+charge target and warning threshold. A verified-limit preview requires explicit
+synthetic verification, connected simulated AC, and a battery that has reached
+the target while idle. Live monitoring keeps the existing notification preference
+and does not derive verification from observed thresholds.

@@ -42,6 +42,9 @@ def test_window_updates_and_exposes_pages(tmp_path):
         from karbaal_guardian.preferences import load_threshold
 
         assert load_threshold(path) == 28
+        for card in window.profile_picker.cards:
+            card.set_active(True)
+            assert load_threshold(path) == 28
         batteries = {
             "BAT0": {Source.SYSFS: Battery("BAT0", {"percentage": 60})},
             "BAT1": {Source.SYSFS: Battery("BAT1", {"state": "Unknown"})},
@@ -55,9 +58,23 @@ def test_window_updates_and_exposes_pages(tmp_path):
         assert not first.power_row.get_visible()
         assert not first.details.get_visible()
         assert second.get_title() == "BAT1"
-        assert second.percentage.get_label() == "Charge unavailable"
+        assert not second.percentage.get_visible()
         assert not second.battery_graphic.get_visible()
-        assert not second.status.get_visible()
+        assert second.status.get_label() == "Battery unavailable"
+        window.render(
+            Report(
+                datetime.now(UTC),
+                {
+                    "BAT0": {
+                        Source.SYSFS: Battery("BAT0", {"percentage": 60, "state": "Not charging"})
+                    }
+                },
+                True,
+                Source.SYSFS,
+                {},
+            )
+        )
+        assert window.summaries["BAT0"].status.get_label() == "Not charging"
     finally:
         window.close()
         app.quit()
@@ -146,7 +163,7 @@ def test_simulation_and_native_notifications(tmp_path, monkeypatch):
 
 def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
     pytest.importorskip("gi")
-    from karbaal_guardian.ui import Adw, Gtk, GuardianApplication, GuardianWindow
+    from karbaal_guardian.ui import Adw, DashboardPreview, Gtk, GuardianApplication, GuardianWindow
 
     Gtk.init_check()
     from gi.repository import Gdk, GLib
@@ -176,11 +193,16 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert not summary.details.get_expanded()
         assert summary.indicator.get_accessible_role() == Gtk.AccessibleRole.PROGRESS_BAR
         assert window.protection_link.grab_focus()
-        for level in (100, 60, 20, 5):
+        for level, label in (
+            (100, "Discharging"),
+            (60, "Discharging"),
+            (20, "Low battery"),
+            (5, "Critical battery"),
+        ):
             window.simulated_charge.set_value(level)
             assert summary.percentage.get_label() == f"{level}%"
             assert summary.indicator.get_fraction() == pytest.approx(level / 100)
-            assert summary.status.get_label() == "Discharging"
+            assert summary.status.get_label() == label
         assert summary.indicator.has_css_class("guardian-battery-critical")
         assert summary.health.get_label() == "92%"
         assert summary.power.get_label() == "7.4 W"
@@ -205,7 +227,44 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         window.diagnostics.force_close()
         wait_for(lambda: window.diagnostics is None)
 
-        window.simulated_unavailable.set_active(True)
+        picker = window.profile_picker
+        assert not picker.custom.get_visible()
+        theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        assert theme.has_icon("guardian-laptop-symbolic")
+        assert theme.has_icon("guardian-travel-bag-symbolic")
+        for card, limits in zip(picker.cards[:3], [(60, 20), (80, 20), (100, 15)], strict=True):
+            card.set_active(True)
+            assert (picker.selected.maximum, window.threshold) == limits
+            assert sum(item.get_active() for item in picker.cards) == 1
+        picker.cards[3].set_active(True)
+        assert picker.custom.get_visible()
+        picker.maximum.set_value(72)
+        picker.warning.set_value(24)
+        assert picker.custom_label.get_label() == "72% max · 24% warning"
+        assert window.threshold == 24
+        assert not (tmp_path / "preferences.json").exists()
+
+        expected = {
+            DashboardPreview.CHARGING: ("Charging", "battery-good-charging-symbolic"),
+            DashboardPreview.VERIFIED_LIMIT: (
+                "Charge limit reached · Verified in simulation",
+                "object-select-symbolic",
+            ),
+            DashboardPreview.DISCHARGING: ("Discharging", "battery-good-symbolic"),
+            DashboardPreview.LOW: ("Low battery", "battery-low-symbolic"),
+            DashboardPreview.CRITICAL: ("Critical battery", "battery-action-symbolic"),
+            DashboardPreview.FULL: ("Fully charged", "battery-full-charged-symbolic"),
+        }
+        for scenario, (label, icon) in expected.items():
+            window.simulated_preview.set_selected(scenario)
+            assert summary.status.get_label() == label
+            assert summary.status_icon.get_icon_name() == icon
+            if scenario is DashboardPreview.VERIFIED_LIMIT:
+                assert summary.percentage.get_label() == "72%"
+                window.simulated_ac.set_active(False)
+                assert summary.status.get_label() == "Not charging"
+
+        window.simulated_preview.set_selected(DashboardPreview.UNAVAILABLE)
         assert window.dashboard_empty.get_visible()
         assert window.dashboard_message.get_label() == "Battery readings unavailable"
         assert window.summaries == {}

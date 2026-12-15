@@ -29,6 +29,13 @@ Guardian's alert status. Expand **Battery Details** for capacity, energy, and
 cycle readings when available. Open **Settings → Hardware Diagnostics** for
 threshold evidence, source availability, and expandable measurement sources.
 
+## Protection preview
+
+**Protection** offers Desk (60% maximum, 20% warning), Balanced (80%, 20%),
+Travel (100%, 15%), and adjustable Custom profiles. Profile selections are
+temporary previews. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
+to see the Dashboard states, including simulated verification of a charge limit.
+
 ## Low-battery notifications
 
 In the desktop app, open **Protection → Low-battery notifications**. Guardian

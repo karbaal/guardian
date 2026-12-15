@@ -3,6 +3,7 @@
 
 import logging
 from datetime import UTC, datetime
+from enum import IntEnum
 from gettext import gettext as _
 from pathlib import Path
 
@@ -20,9 +21,21 @@ from .identity import APPLICATION_ID  # noqa: E402
 from .live import LiveMonitor  # noqa: E402
 from .preferences import load_threshold, preference_path, save_threshold  # noqa: E402
 from .presentation import external, metric_rows, threshold_rows  # noqa: E402
+from .profiles import PROFILE_CSS, ProfilePicker  # noqa: E402
 from .services import Monitor  # noqa: E402
 
 LOG = logging.getLogger(__name__)
+
+
+class DashboardPreview(IntEnum):
+    MANUAL = 0
+    CHARGING = 1
+    VERIFIED_LIMIT = 2
+    DISCHARGING = 3
+    LOW = 4
+    CRITICAL = 5
+    FULL = 6
+    UNAVAILABLE = 7
 
 
 class GuardianWindow(Adw.ApplicationWindow):
@@ -84,7 +97,12 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.dashboard_message = Gtk.Label(
             label=_("Reading battery information…"), wrap=True, css_classes=["dim-label"]
         )
-        self.dashboard_empty.add(self.dashboard_message)
+        empty_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        empty_icon = Gtk.Image.new_from_icon_name("battery-missing-symbolic")
+        empty_icon.set_pixel_size(36)
+        empty_content.append(empty_icon)
+        empty_content.append(self.dashboard_message)
+        self.dashboard_empty.add(empty_content)
         self.pages["dashboard"].add(self.dashboard_empty)
         self.dashboard_protection = Adw.PreferencesGroup()
         self.protection_link = Adw.ActionRow(
@@ -119,16 +137,39 @@ class GuardianWindow(Adw.ApplicationWindow):
             self._simulation_settings()
 
     def _build_protection(self) -> None:
-        limit = Adw.PreferencesGroup(title=_("Charge limit"))
-        limit.add(
+        self.profile_picker = ProfilePicker()
+        self.profile_picker.connect("profile-changed", self._preview_profile_changed)
+        self.pages["protection"].add(self.profile_picker)
+        self._notification_settings()
+        group = Adw.PreferencesGroup()
+        advanced = Adw.ExpanderRow(title=_("Advanced settings"))
+        advanced.add_row(
+            Adw.SwitchRow(title=_("Limit charging"), subtitle=_("Unavailable"), sensitive=False)
+        )
+        advanced.add_row(
+            Adw.ActionRow(
+                title=_("Automatic power action"), subtitle=_("Unavailable"), sensitive=False
+            )
+        )
+        advanced.add_row(
             Adw.SwitchRow(
-                title=_("Limit charging"),
-                subtitle=_("Charge limit management is not available in this version."),
+                title=_("Background monitoring"),
+                subtitle=_("Alerts run while Guardian is open"),
                 sensitive=False,
             )
         )
-        self.pages["protection"].add(limit)
-        self._notification_settings()
+        group.add(advanced)
+        self.pages["protection"].add(group)
+
+    def _preview_profile_changed(self, _picker) -> None:
+        if self.simulation:
+            self.setting_preview = True
+            self.alert_threshold.set_value(self.profile_picker.selected.warning)
+            self.setting_preview = False
+            if self.simulated_preview.get_selected() == DashboardPreview.VERIFIED_LIMIT:
+                self._apply_simulated_preview()
+            else:
+                self._simulate()
 
     def _pause_updates(self, row, _) -> None:
         if self.live is not None:
@@ -159,20 +200,6 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.preference_error = Adw.ActionRow(title=_("Could not save notification preference"))
         self.preference_error.set_visible(False)
         group.add(self.preference_error)
-        group.add(
-            Adw.ActionRow(
-                title=_("Automatic power action"),
-                subtitle=_("Unavailable in this version"),
-                sensitive=False,
-            )
-        )
-        group.add(
-            Adw.SwitchRow(
-                title=_("Background monitoring"),
-                subtitle=_("Alerts run while Guardian is open"),
-                sensitive=False,
-            )
-        )
         self.pages["protection"].add(group)
 
     def _threshold_changed(self, row, _) -> None:
@@ -186,38 +213,90 @@ class GuardianWindow(Adw.ApplicationWindow):
                 self.preference_error.set_visible(True)
             else:
                 self.preference_error.set_visible(False)
-        if self.simulation and self.report is not None:
+        if self.simulation and not self.setting_preview and self.report is not None:
             self._check_alerts(self.report)
+            self.render(self.report)
         elif self.live is not None and not self.live.paused:
             self.live.refresh()
 
     def _simulation_settings(self) -> None:
         group = Adw.PreferencesGroup(title=_("Battery simulation"))
+        self.simulated_preview = Adw.ComboRow(
+            title=_("Dashboard preview"),
+            model=Gtk.StringList.new(
+                [
+                    _("Manual readings"),
+                    _("Charging"),
+                    _("Verified charge limit"),
+                    _("Discharging"),
+                    _("Low battery"),
+                    _("Critical battery"),
+                    _("Fully charged"),
+                    _("Battery unavailable"),
+                ]
+            ),
+        )
+        group.add(self.simulated_preview)
+        manual = Adw.ExpanderRow(title=_("Adjust simulated readings"))
         self.simulated_charge = Adw.SpinRow.new_with_range(0, 100, 1)
         self.simulated_charge.set_title(_("Simulated charge (%)"))
         self.simulated_charge.set_snap_to_ticks(True)
         self.simulated_charge.set_value(21)
-        group.add(self.simulated_charge)
+        manual.add_row(self.simulated_charge)
         self.simulated_states = ("Discharging", "Charging", "Full", "Not charging")
         self.simulated_state = Adw.ComboRow(
             title=_("Simulated battery state"),
             model=Gtk.StringList.new([_(state) for state in self.simulated_states]),
         )
-        group.add(self.simulated_state)
+        manual.add_row(self.simulated_state)
         self.simulated_ac = Adw.SwitchRow(title=_("Simulated AC power connected"))
-        group.add(self.simulated_ac)
+        manual.add_row(self.simulated_ac)
+        self.simulated_verified = Adw.SwitchRow(title=_("Simulated limit verification"))
+        manual.add_row(self.simulated_verified)
         self.simulated_unavailable = Adw.SwitchRow(title=_("Battery readings unavailable"))
-        group.add(self.simulated_unavailable)
+        manual.add_row(self.simulated_unavailable)
+        self.setting_preview = False
         for row, prop in (
             (self.simulated_charge, "value"),
             (self.simulated_state, "selected"),
             (self.simulated_ac, "active"),
+            (self.simulated_verified, "active"),
             (self.simulated_unavailable, "active"),
         ):
-            row.connect(f"notify::{prop}", self._simulate)
+            row.connect(f"notify::{prop}", self._manual_simulation_changed)
+        self.simulated_preview.connect("notify::selected", self._apply_simulated_preview)
+        group.add(manual)
         self.pages["settings"].add(group)
 
-    def _simulate(self, *_args) -> None:
+    def _manual_simulation_changed(self, *_args) -> None:
+        if not self.setting_preview:
+            self.simulated_preview.set_selected(DashboardPreview.MANUAL)
+            self._simulate()
+
+    def _apply_simulated_preview(self, *_args) -> None:
+        preview = DashboardPreview(self.simulated_preview.get_selected())
+        if preview is DashboardPreview.MANUAL:
+            return
+        profile = self.profile_picker.selected
+        percentage, state, ac = {
+            DashboardPreview.CHARGING: (42, 1, True),
+            DashboardPreview.VERIFIED_LIMIT: (profile.maximum, 3, True),
+            DashboardPreview.DISCHARGING: (60, 0, False),
+            DashboardPreview.LOW: (max(6, min(self.threshold, 20)), 0, False),
+            DashboardPreview.CRITICAL: (5, 0, False),
+            DashboardPreview.FULL: (100, 2, True),
+            DashboardPreview.UNAVAILABLE: (0, 0, False),
+        }[preview]
+        self.setting_preview = True
+        self.simulated_charge.set_value(percentage)
+        self.simulated_state.set_selected(state)
+        self.simulated_ac.set_active(ac)
+        self.simulated_verified.set_active(preview is DashboardPreview.VERIFIED_LIMIT)
+        self.simulated_unavailable.set_active(preview is DashboardPreview.UNAVAILABLE)
+        self.setting_preview = False
+        self._simulate()
+
+    def _simulate(self) -> None:
         state = self.simulated_states[self.simulated_state.get_selected()]
         battery = Battery(
             _("Simulated battery"),
@@ -298,7 +377,16 @@ class GuardianWindow(Adw.ApplicationWindow):
                 self.summaries[name] = summary
             dashboard.add(self.dashboard_protection)
         for name, sources in batteries.items():
-            self.summaries[name].update(sources)
+            simulated_limit = (
+                self.profile_picker.selected.maximum
+                if self.simulation
+                and Source.SIMULATED in sources
+                and report is not None
+                and report.external_power is True
+                and self.simulated_verified.get_active()
+                else None
+            )
+            self.summaries[name].update(sources, self.threshold, simulated_limit)
 
         self.dashboard_empty.set_visible(not batteries)
         if not batteries:
@@ -424,7 +512,10 @@ class GuardianApplication(Adw.Application):
         Adw.Application.do_startup(self)
         if (display := Gdk.Display.get_default()) is not None:
             provider = Gtk.CssProvider()
-            provider.load_from_string(DASHBOARD_CSS)
+            Gtk.IconTheme.get_for_display(display).add_search_path(
+                str(Path(__file__).with_name("icons"))
+            )
+            provider.load_from_string(DASHBOARD_CSS + PROFILE_CSS)
             Gtk.StyleContext.add_provider_for_display(
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )

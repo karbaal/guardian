@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview four protection profiles and seven Dashboard battery states without
+  applying hardware settings or scheduling a power action.
 - Redesign the desktop with Dashboard, Protection and Settings navigation,
   a visual battery summary, and on-demand hardware diagnostics.
 - Add configurable GNOME low-battery alerts and a source-only battery simulator.

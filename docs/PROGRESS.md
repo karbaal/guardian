@@ -63,3 +63,13 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   launcher starts the packaged redesign, and confirm preference preservation.
 - [ ] User approval of the GTK redesign before implementing protection actions
   or charge threshold management.
+
+## Protection profile preview
+
+- [x] Add selectable Desk, Balanced, Travel, and Custom profile cards with
+  visible thresholds. Keep preview selections in memory.
+- [x] Verify charging, simulated verified limit, discharging, low, critical,
+  full, and unavailable Dashboard states with distinct labels and icons.
+- [x] Check the wide light and narrow dark layouts on Fedora GNOME. Run the
+  full test suite, Ruff formatting and lint checks, and mypy.
+- [ ] User review of the profile cards and simulated Dashboard states.

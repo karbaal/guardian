@@ -24,13 +24,20 @@ From the source checkout, launch the simulator with the development environment.
 .venv/bin/python tools/simulate_battery.py
 ```
 
-Open **Settings → Battery simulation**. The simulator starts at 21%,
+Open **Settings → Battery simulation → Adjust simulated readings**. The simulator starts at 21%,
 discharging, with AC disconnected. Change the simulated charge to 20% to
 trigger one alert. Change it to 19% to confirm that the alert does not repeat.
 Return to 21%, enable simulated AC power and reduce the charge to 20%.
 Disconnect simulated AC to start a new discharge episode. Change the simulated
 state to exercise charging, full and idle cases. Use **Protection → Test
 Notification** to verify desktop delivery independently of battery state.
+
+For profile review, open **Protection** and select Desk, Balanced, Travel, or
+Custom. The cards adjust the simulator's thresholds for this window. The
+**Dashboard preview** selector in Settings offers charging, simulated verified
+limit, discharging, low, critical, full, and unavailable presets. Reopen
+Dashboard after selecting a preset. Use **Adjust simulated readings** to
+compare AC connected and disconnected, or a verified and unverified limit.
 
 For layout review, check the Dashboard at 100%, 60%, 20%, and 5%. The simulator
 supplies synthetic health, power and capacity readings. Toggle **Battery

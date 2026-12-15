@@ -7,7 +7,7 @@ from gettext import gettext as _
 from gi.repository import Adw, Gtk
 
 from .core import Battery, Source, measurements, number
-from .presentation import METRICS, display
+from .presentation import METRICS
 
 DETAIL_PRECISION = {
     "energy_Wh": 1,
@@ -36,9 +36,39 @@ DASHBOARD_CSS = """
   border-radius: 6px;
 }
 .guardian-battery-percentage { font-size: 2.5em; }
+.guardian-battery-positive progress { background: @success_bg_color; }
 .guardian-battery-low progress { background: @warning_bg_color; }
 .guardian-battery-critical progress { background: @error_bg_color; }
 """
+
+
+def battery_status(
+    percentage: float | None,
+    state: object,
+    warning: int,
+    verified_limit: int | None,
+) -> tuple[str, str, str]:
+    if percentage is None:
+        return _("Battery unavailable"), "battery-missing-symbolic", ""
+    if state == "Charging":
+        return _("Charging"), "battery-good-charging-symbolic", ""
+    if state == "Full":
+        return _("Fully charged"), "battery-full-charged-symbolic", "positive"
+    if state == "Not charging" and verified_limit is not None and percentage >= verified_limit:
+        return (
+            _("Charge limit reached · Verified in simulation"),
+            "object-select-symbolic",
+            "positive",
+        )
+    if state == "Discharging":
+        if percentage <= 5:
+            return _("Critical battery"), "battery-action-symbolic", "critical"
+        if percentage <= warning:
+            return _("Low battery"), "battery-low-symbolic", "low"
+        return _("Discharging"), "battery-good-symbolic", ""
+    if state == "Not charging":
+        return _("Not charging"), "battery-symbolic", ""
+    return _("Charging status unavailable"), "dialog-question-symbolic", ""
 
 
 def _value_row(title: str) -> tuple[Adw.ActionRow, Gtk.Label]:
@@ -74,9 +104,13 @@ class BatterySummary(Adw.PreferencesGroup):
         self.percentage = Gtk.Label(
             css_classes=["title-1", "numeric", "guardian-battery-percentage"]
         )
-        self.status = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.status = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=32)
+        self.status_icon = Gtk.Image()
+        status_row = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        status_row.append(self.status_icon)
+        status_row.append(self.status)
         hero_content.append(self.percentage)
-        hero_content.append(self.status)
+        hero_content.append(status_row)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.append(hero)
         metrics = Adw.PreferencesGroup()
@@ -95,26 +129,21 @@ class BatterySummary(Adw.PreferencesGroup):
             self.detail_rows[key] = (row, value)
         metrics.add(self.details)
 
-    def update(self, sources: Mapping[Source, Battery]) -> None:
+    def update(
+        self, sources: Mapping[Source, Battery], warning: int, simulated_limit: int | None
+    ) -> None:
         readings = measurements(sources)
         percentage = number(readings.get("percentage", (None,))[0], 100)
-        self.battery_graphic.set_visible(percentage is not None)
-        self.percentage.set_label(
-            _("Charge unavailable") if percentage is None else f"{percentage:.0f}%"
-        )
-        if percentage is not None:
-            self.indicator.set_fraction(percentage / 100)
-            self.indicator.set_css_classes(
-                ["guardian-battery-critical"]
-                if percentage <= 5
-                else ["guardian-battery-low"]
-                if percentage <= 20
-                else []
-            )
-
         state = readings.get("state", (None,))[0]
-        self.status.set_label(display(state))
-        self.status.set_visible(state not in (None, "Unknown"))
+        label, icon, tone = battery_status(percentage, state, warning, simulated_limit)
+        self.battery_graphic.set_visible(percentage is not None)
+        self.percentage.set_visible(percentage is not None)
+        if percentage is not None:
+            self.percentage.set_label(f"{percentage:.0f}%")
+            self.indicator.set_fraction(percentage / 100)
+            self.indicator.set_css_classes([f"guardian-battery-{tone}"] if tone else [])
+        self.status.set_label(label)
+        self.status_icon.set_from_icon_name(icon)
         health = number(readings.get("health", (None,))[0])
         self.health_row.set_visible(health is not None)
         if health is not None:
