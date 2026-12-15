@@ -428,6 +428,57 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         app.quit()
 
 
+def test_settings_opens_native_about_dialog(tmp_path, monkeypatch):
+    pytest.importorskip("gi")
+    from karbaal_guardian import ui
+    from karbaal_guardian.build_info import BuildInfo
+
+    ui.Gtk.init_check()
+    if ui.Gdk.Display.get_default() is None:
+        pytest.skip("Display unavailable")
+
+    commit = "a" * 40
+    build = BuildInfo("2.0", "13.fc45", commit)
+    monkeypatch.setattr(ui, "running_build", lambda: build)
+    monkeypatch.setattr(ui, "operating_system", lambda: "Test Fedora")
+    monkeypatch.setattr(ui, "version_diagnostics", lambda running: running.summary())
+    app = ui.GuardianApplication(simulation=True, preference_file=tmp_path / "preferences.json")
+    app.set_application_id("io.github.karbaal.Guardian.AboutTest")
+    app.register()
+    app.activate()
+    window = app.get_active_window()
+    try:
+        window.stack.set_visible_child_name("settings")
+
+        def find_about(widget):
+            if isinstance(widget, ui.Adw.ButtonRow) and widget.get_title() == "About Guardian":
+                return widget
+            child = widget.get_first_child()
+            while child is not None:
+                if match := find_about(child):
+                    return match
+                child = child.get_next_sibling()
+            return None
+
+        row = find_about(window.pages["settings"])
+        assert row is not None
+        row.emit("activated")
+        about = window.get_visible_dialog()
+        assert isinstance(about, ui.Adw.AboutDialog)
+        assert about.get_application_name() == "Guardian"
+        assert about.get_application_icon() == ui.APPLICATION_ID
+        assert about.get_version() == "2.0"
+        assert about.get_developer_name() == "Karbaal"
+        assert about.get_license_type() == ui.Gtk.License.GPL_3_0
+        assert "13.fc45" in about.get_comments() and commit in about.get_comments()
+        assert "Test Fedora" in about.get_comments()
+        assert about.get_debug_info() == build.summary()
+        about.close()
+    finally:
+        window.close()
+        app.quit()
+
+
 def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
     pytest.importorskip("gi")
     from karbaal_guardian.charge_bus import ChargeBusError
@@ -468,9 +519,9 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
         index = next(i for i, profile in enumerate(library.profiles) if profile.id == profile_id)
         window.profile_picker.cards[index].set_active(True)
 
-    def requested_limit(maximum):
+    def requested_limit(maximum, method_name="ApplyNonInteractive"):
         method, args, complete = operations.pop()
-        assert (method, args) == ("Apply", (maximum,))
+        assert (method, args) == (method_name, (maximum,))
         return complete
 
     try:
@@ -481,16 +532,17 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
         assert "Charging change pending" in controls.status.get_subtitle()
         assert "Driver reports 60%" in controls.status.get_subtitle()
         complete = requested_limit(100)
-        assert "Waiting for charging authorization" in controls.message.get_title()
+        assert "Checking charging authorization" in controls.message.get_title()
 
         select("balanced")
         assert window.profile_picker.selected.id == "travel"
         assert not operations
 
         for code, hint in (
-            (ChargeBusError.DENIED, "Sign in at the laptop"),
+            (ChargeBusError.REQUIRED, "Administrator authentication is required"),
             (ChargeBusError.CANCELLED, "Authentication was canceled"),
-            (ChargeBusError.NO_AGENT, "GNOME could not show an authentication prompt"),
+            (ChargeBusError.NO_AGENT, "The authentication agent is unavailable"),
+            (ChargeBusError.DENIED, "Charging authorization was denied"),
         ):
             error = Gio.DBusError.new_for_dbus_error(code.dbus_name, "technical detail")
             complete(None, error)
@@ -498,8 +550,20 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
             assert "GDBus" not in controls.message.get_title()
             assert code.dbus_name in window.charging_diagnostic_row.get_subtitle()
             assert "technical detail" in window.charging_diagnostic_row.get_subtitle()
-            assert "Selected limit failed" in controls.status.get_subtitle()
+            assert "Selected limit awaiting authorization" in controls.status.get_subtitle()
             assert "Driver reports 60%" in controls.status.get_subtitle()
+            assert controls.apply.get_label() == "Authorize and Apply"
+            controls.apply.emit("clicked")
+            complete = requested_limit(100, "Apply")
+            assert "Waiting for charging authorization" in controls.message.get_title()
+
+        for code, hint in (
+            (ChargeBusError.UNSUPPORTED_SESSION, "System policy blocks charging changes"),
+            (ChargeBusError.FAILED, "The charging operation failed"),
+        ):
+            complete(None, Gio.DBusError.new_for_dbus_error(code.dbus_name, "test"))
+            assert hint in controls.message.get_title()
+            assert controls.apply.get_label() == "Apply Charge Limit"
             controls.apply.emit("clicked")
             complete = requested_limit(100)
 
@@ -582,7 +646,7 @@ def test_profile_activation_does_not_skip_apply_using_stale_preflight_readback()
         assert method == "GetStatus"
         fresh(({"limit": "Supported", "end": 60, "override": ""},), None)
         method, args, _ = calls.pop()
-        assert (method, args) == ("Apply", (80,))
+        assert (method, args) == ("ApplyNonInteractive", (80,))
         assert "Charging change pending" in controls.status.get_subtitle()
     finally:
         controls.close()

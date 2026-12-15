@@ -158,7 +158,7 @@ def test_pause_is_independent_and_no_forced_discharge(battery, monkeypatch):
     assert mechanism.status(1000)["mode"] == "auto"
 
 
-def test_denied_polkit_request_does_not_change_charge_controls(battery):
+def test_denied_polkit_request_does_not_change_charge_controls(battery, monkeypatch):
     pytest.importorskip("gi")
     from karbaal_guardian.charge_bus import ChargeBus, ChargeBusError
 
@@ -182,6 +182,7 @@ def test_denied_polkit_request_does_not_change_charge_controls(battery):
 
     exported = ChargeBus.__new__(ChargeBus)
     exported.mechanism = factory()
+    monkeypatch.setattr(exported, "_denied_session", lambda *_: "")
     reply = Reply()
     operation = (":1.3", 1000, "Apply", (60,), reply)
     exported.authorized(Connection(False), None, operation)

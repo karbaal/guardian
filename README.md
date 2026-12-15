@@ -28,6 +28,10 @@ See the [hardware notes](docs/HARDWARE_SUPPORT.md) for source interpretation.
 profile status, and charging controls when the Fedora package and hardware support them. Expand **Battery Details** for capacity, energy, and
 cycle readings when available. Open **Settings → Hardware Diagnostics** for
 threshold evidence, source availability, and expandable measurement sources.
+**Settings → About Guardian** shows the product version, RPM release, build
+commit, developer, license and operating system. Run `guardian --version` for
+the current CLI build. In Hardware Diagnostics and `guardian diagnose`, the
+running build and the RPM currently installed on disk appear independently.
 
 ## Protection
 
@@ -37,11 +41,13 @@ profile and its limits are saved independently of simulation.
 
 Select **Desk**, **Balanced**, **Travel**, or a custom profile in **Protection**
 to apply its charge limit. If the driver already reports the requested limit,
-Guardian verifies it without a write. Otherwise, complete the system
-administrator prompt in an active local GNOME session. The Protection page and
-Dashboard show pending, applied, or failed status alongside the driver readback.
-Use **Dashboard → Charging controls → Apply Charge Limit** to retry or
-reconcile a changed threshold. Opening Guardian restores the saved selection.
+Guardian verifies it without a write. If administrator authentication is
+required, select **Authorize and Apply** in Protection or Dashboard and
+complete the GNOME system prompt. Fedora's shipped policy allows the prompt in
+active local sessions. Remote administration depends on the system policy and
+an available authentication agent. The Protection page and Dashboard show the
+request outcome alongside the driver readback. Use **Apply Charge Limit** to
+retry or reconcile a changed threshold. Opening Guardian restores the saved selection.
 **Settings → Hardware Diagnostics** shows service error details. Charging
 behavior and threshold persistence depend on the driver and firmware.
 

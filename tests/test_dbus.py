@@ -41,17 +41,28 @@ def test_gio_upower_uses_read_only_methods(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("authorized", "challenge", "details", "caller_uid", "error"),
+    ("method", "authorized", "challenge", "details", "caller_uid", "session", "error"),
     [
-        (False, False, {}, 1000, "AuthorizationDenied"),
-        (False, False, {"polkit.dismissed": "true"}, 1000, "AuthenticationCancelled"),
-        (False, True, {}, 1000, "AuthenticationAgentUnavailable"),
-        (True, False, {}, 1001, "Error"),
-        (True, False, {}, 1000, None),
+        ("Apply", False, False, {}, 1000, "", "AuthorizationDenied"),
+        ("Apply", False, False, {}, 1000, "remote", "UnsupportedSession"),
+        (
+            "Apply",
+            False,
+            False,
+            {"polkit.dismissed": "true"},
+            1000,
+            "",
+            "AuthenticationCancelled",
+        ),
+        ("Apply", False, True, {}, 1000, "", "AuthenticationAgentUnavailable"),
+        ("ApplyNonInteractive", False, True, {}, 1000, "", "AuthenticationRequired"),
+        ("Apply", True, False, {}, 1001, "", "Error"),
+        ("Apply", True, False, {}, 1000, "remote", None),
+        ("ApplyNonInteractive", True, False, {}, 1000, "", None),
     ],
 )
 def test_charging_authorizes_original_bus_caller(
-    monkeypatch, authorized, challenge, details, caller_uid, error
+    monkeypatch, method, authorized, challenge, details, caller_uid, session, error
 ):
     pytest.importorskip("gi")
     from gi.repository import GLib
@@ -97,11 +108,61 @@ def test_charging_authorizes_original_bus_caller(
     service.mechanism = Mechanism()
     service.pending = False
     monkeypatch.setattr(service, "_sender_uid", sender_uid)
-    service.handle(bus, sender, None, None, "Apply", GLib.Variant("(u)", (100,)), Invocation())
-    assert requests == [(("system-bus-name", {"name": sender}), ACTION, {}, 1, "")]
+    monkeypatch.setattr(service, "_denied_session", lambda *_: session)
+    service.handle(bus, sender, None, None, method, GLib.Variant("(u)", (100,)), Invocation())
+    assert requests == [
+        (("system-bus-name", {"name": sender}), ACTION, {}, int(method == "Apply"), "")
+    ]
     assert service.pending and not writes
     callback, data = bus.authorization_callback
     callback(bus, None, data)
     assert not service.pending
     assert replies == [f"{CHARGE_BUS}.{error}" if error else None]
     assert writes == ([] if error else [(1000, 100)])
+
+
+@pytest.mark.parametrize(
+    ("direct", "remote", "seat", "active", "diagnostic"),
+    [
+        (True, False, "seat0", True, ""),
+        (True, False, "seat0", False, "inactive"),
+        (True, False, "", True, "without a local seat"),
+        (False, True, "", True, "remote"),
+        (False, False, "seat0", True, ""),
+    ],
+)
+def test_classifies_denied_session_from_bus_credentials(direct, remote, seat, active, diagnostic):
+    pytest.importorskip("gi")
+    from gi.repository import Gio, GLib
+
+    from karbaal_guardian.charge_bus import LOGIND, ChargeBus
+
+    class Bus:
+        def call_sync(self, _destination, path, _iface, method, args, *_):
+            if method == "GetConnectionUnixProcessID":
+                assert args.unpack() == (":1.37",)
+                return GLib.Variant("(u)", (42,))
+            if method == "GetSessionByPID":
+                assert args.unpack() == (42,)
+                if direct:
+                    return GLib.Variant("(o)", ("/session",))
+                raise Gio.DBusError.new_for_dbus_error(f"{LOGIND}.NoSessionForPID", "test")
+            if method == "GetUser":
+                assert args.unpack() == (1000,)
+                return GLib.Variant("(o)", ("/user",))
+            if path == "/user":
+                values = {"Display": GLib.Variant("(so)", ("1", "/session"))}
+            else:
+                assert path == "/session" and args.unpack() == (f"{LOGIND}.Session",)
+                values = {
+                    "User": GLib.Variant("(uo)", (1000, "/user")),
+                    "Seat": GLib.Variant("(so)", (seat, "/seat" if seat else "/")),
+                    "Remote": GLib.Variant("b", remote),
+                    "Active": GLib.Variant("b", active),
+                }
+            return GLib.Variant("(a{sv})", (values,))
+
+    service = ChargeBus.__new__(ChargeBus)
+    service.bus = Bus()
+    result = service._denied_session(":1.37", 1000)
+    assert (diagnostic in result) if diagnostic else result == ""

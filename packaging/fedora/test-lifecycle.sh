@@ -34,6 +34,12 @@ dnf -y upgrade "$new_rpm"
 test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")" = \
      "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new_rpm")"
 rpm -V "$name"
+version_release=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")
+version=$(guardian --version)
+[[ "$version" = "Guardian $version_release ("*")" ]]
+diagnostics=$(guardian diagnose || test "$?" = 1)
+grep -Fx "Running $version" <<< "$diagnostics"
+grep -Fx "Installed Guardian RPM: ${version#Guardian }" <<< "$diagnostics"
 sha256sum --check "$config/user-data.sha256"
 for path in \
     /usr/lib/systemd/system/karbaal-guardian-charging.service \

@@ -17,19 +17,33 @@ LOG = logging.getLogger(__name__)
 
 CHARGING_ERRORS = {
     ChargeBusError.BUSY.dbus_name: _("Another charging request is in progress. Try again shortly."),
+    ChargeBusError.REQUIRED.dbus_name: _(
+        "Administrator authentication is required. Select Authorize and Apply "
+        "to open the system prompt."
+    ),
     ChargeBusError.DENIED.dbus_name: _(
-        "Charging authorization was denied. Sign in at the laptop and retry "
-        "from the local GNOME session with administrator authentication."
+        "Charging authorization was denied by system policy or administrator authentication."
     ),
     ChargeBusError.CANCELLED.dbus_name: _(
         "Authentication was canceled. Apply the limit again to reopen the prompt."
     ),
     ChargeBusError.NO_AGENT.dbus_name: _(
-        "GNOME could not show an authentication prompt. Unlock the local session and retry. "
+        "The authentication agent is unavailable. Unlock your GNOME session and retry. "
         "If the prompt is still missing, sign out and back in."
+    ),
+    ChargeBusError.UNSUPPORTED_SESSION.dbus_name: _(
+        "System policy blocks charging changes in this session. "
+        "Use an active local GNOME session or a remote session authorized by system policy."
     ),
     ChargeBusError.AUTHORITY_UNAVAILABLE.dbus_name: _(
         "System authentication did not respond. Try again or check Hardware Diagnostics."
+    ),
+    ChargeBusError.FAILED.dbus_name: _(
+        "The charging operation failed. Check Hardware Diagnostics for details."
+    ),
+    "org.freedesktop.DBus.Error.UnknownMethod": _(
+        "The charging service uses a different application version. "
+        "Close and reopen Guardian after the package update."
     ),
 }
 
@@ -49,6 +63,7 @@ class SimulatedCharger:
 
 class ChargingRequest(Enum):
     CHECKING_LIMIT = auto()
+    CHECKING_AUTHORIZATION = auto()
     AUTHORIZING = auto()
     VERIFYING = auto()
 
@@ -74,6 +89,8 @@ class ChargingControls(Adw.PreferencesGroup):
         self.last_operation_error = ""
         self.status_error = ""
         self.request: ChargingRequest | None = None
+        self.authorization_required = False
+        self.interactive_limit = False
         self.expected_readback: dict[str, int | str | bool] = {}
         self.live_reading = False
         self.live_read_again = False
@@ -128,6 +145,7 @@ class ChargingControls(Adw.PreferencesGroup):
         changed = (profile.id, profile.maximum) != (self.profile.id, self.profile.maximum)
         if changed:
             self.live_error = ""
+            self.authorization_required = False
         self.profile = profile
         if changed and self.live_call is not None:
             self._apply_profile_limit()
@@ -397,9 +415,9 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _apply_live(self, _button) -> None:
         if self.apply.get_sensitive():
-            self._apply_profile_limit()
+            self._apply_profile_limit(interactive=self.authorization_required)
 
-    def _apply_profile_limit(self) -> None:
+    def _apply_profile_limit(self, *, interactive: bool = False) -> None:
         if self.live_call is None or self.live_busy:
             return
         self.expected_readback = {
@@ -408,6 +426,7 @@ class ChargingControls(Adw.PreferencesGroup):
             "override": "",
         }
         self.live_error = ""
+        self.interactive_limit = interactive
         self.request = ChargingRequest.CHECKING_LIMIT
         self._refresh()
         self._read_after_request()
@@ -425,8 +444,11 @@ class ChargingControls(Adw.PreferencesGroup):
                 "Guardian cannot verify charge limit control. Check Hardware Diagnostics."
             )
         elif override or data.get("end") != limit:
-            self._send_live_operation("Apply", GLib.Variant("(u)", (limit,)))
+            method = "Apply" if self.interactive_limit else "ApplyNonInteractive"
+            self._send_live_operation(method, GLib.Variant("(u)", (limit,)))
             return
+        else:
+            self.authorization_required = False
         self.request = None
 
     def _live_operation(
@@ -440,7 +462,11 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _send_live_operation(self, method: str, argument) -> None:
         assert self.live_call is not None
-        self.request = ChargingRequest.AUTHORIZING
+        self.request = (
+            ChargingRequest.CHECKING_AUTHORIZATION
+            if method == "ApplyNonInteractive"
+            else ChargingRequest.AUTHORIZING
+        )
         self._refresh()
         self.live_call(
             method, argument, lambda _response, error: self._live_complete(method, error)
@@ -450,11 +476,18 @@ class ChargingControls(Adw.PreferencesGroup):
         if self.closed:
             return
         self.request = ChargingRequest.VERIFYING
+        name = Gio.DBusError.get_remote_error(error) if error is not None else None
+        if method in ("Apply", "ApplyNonInteractive"):
+            self.authorization_required = name in {
+                ChargeBusError.REQUIRED.dbus_name,
+                ChargeBusError.CANCELLED.dbus_name,
+                ChargeBusError.NO_AGENT.dbus_name,
+            } or (method == "Apply" and name == ChargeBusError.DENIED.dbus_name)
         if error is not None:
             self.last_operation_error = f"{method}: {error}"
             LOG.warning("Charging operation failed: %s", self.last_operation_error)
             self.live_error = CHARGING_ERRORS.get(
-                Gio.DBusError.get_remote_error(error),
+                name or "",
                 _("Could not verify the charging change. Check Hardware Diagnostics and retry."),
             )
         self._refresh()
@@ -480,7 +513,11 @@ class ChargingControls(Adw.PreferencesGroup):
             and (not override or (override == "recovery" and owned))
         )
         self.apply.set_label(
-            _("Reapply Charge Limit") if override == "recovery" else _("Apply Charge Limit")
+            _("Authorize and Apply")
+            if self.authorization_required
+            else _("Reapply Charge Limit")
+            if override == "recovery"
+            else _("Apply Charge Limit")
         )
         self.pause.set_sensitive(eligible and pause and data.get("mode") == "auto")
         self.resume.set_sensitive(not self.live_busy and owned)
@@ -502,6 +539,8 @@ class ChargingControls(Adw.PreferencesGroup):
             readback = _("Selected %s%% · Driver readback unavailable") % target
         if self.live_busy:
             label = _("Charging change pending")
+        elif self.authorization_required:
+            label = _("Selected limit awaiting authorization")
         elif self.live_error and "end" in self.expected_readback:
             label = _("Selected limit failed")
         elif override in ("full", "paused", "restoring", "recovery"):
@@ -519,6 +558,8 @@ class ChargingControls(Adw.PreferencesGroup):
         details = self.live_error
         if self.request is ChargingRequest.CHECKING_LIMIT:
             details = _("Checking the current driver limit…")
+        elif self.request is ChargingRequest.CHECKING_AUTHORIZATION:
+            details = _("Checking charging authorization…")
         elif self.request is ChargingRequest.AUTHORIZING:
             details = _("Waiting for charging authorization and readback…")
         elif self.request is ChargingRequest.VERIFYING:
@@ -543,6 +584,10 @@ class ChargingControls(Adw.PreferencesGroup):
         self.status.set_subtitle(status)
         self.message.set_title(details)
         self.message.set_visible(bool(details))
-        diagnostic = "\n".join(filter(None, (self.last_operation_error, self.status_error)))
+        service_build = data.get("service_build")
+        build_detail = _("Running charging service: %s") % service_build if service_build else ""
+        diagnostic = "\n".join(
+            filter(None, (build_detail, self.last_operation_error, self.status_error))
+        )
         if self.diagnostic_details != diagnostic:
             self.diagnostic_details = diagnostic

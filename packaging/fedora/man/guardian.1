@@ -5,10 +5,15 @@ guardian \- read Fedora battery status
 .SH SYNOPSIS
 .B guardian
 .RB { status | "battery info" | diagnose | "charge status" }
+.br
+.B guardian --version
 .SH DESCRIPTION
 Guardian reads UPower and the Linux power supply class and prints battery
 measurements, estimated health, and threshold evidence.
 .SH COMMANDS
+.TP
+.B --version
+Show the running Guardian build, including the RPM release and commit when available.
 .TP
 .B status
 Show a battery and external power summary.
@@ -17,7 +22,8 @@ Show a battery and external power summary.
 Show capacity, cycle count, energy, power, and estimated health.
 .TP
 .B diagnose
-Show measurements, capability evidence, and source errors.
+Show the running build, installed RPM, operating system, measurements,
+capability evidence, and source errors.
 .TP
 .B charge status
 Show configured and observed threshold values and capability states.

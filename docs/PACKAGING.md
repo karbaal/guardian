@@ -8,6 +8,10 @@ environment package list.
 
 From a checkout, run `packaging/fedora/build.sh /tmp/guardian-rpm HEAD 1`.
 The script archives the selected commit and builds the binary RPM and SRPM.
+The RPM embeds its product version, complete RPM release and source archive
+commit in the Python package. Guardian retains its own build identity when an
+upgrade replaces files on disk. Diagnostics also query the current RPM, and the
+charging service reports the build it loaded at startup.
 Use a higher RPM release for a local upgrade fixture. Inspect dependencies with
 `rpm -qpR`, contents with `rpm -qpl` and lint using the repository’s RPM lint configuration.
 

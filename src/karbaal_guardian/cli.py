@@ -4,6 +4,7 @@
 import argparse
 from collections.abc import Sequence
 
+from .build_info import running_build, version_diagnostics
 from .fedora import Fedora
 from .presentation import external, metric_rows, threshold_rows
 from .services import Monitor
@@ -18,7 +19,15 @@ def main(argv: Sequence[str] | None = None, *, monitor: Monitor | None = None) -
         commands.add_parser(group).add_subparsers(dest="subcommand", required=True).add_parser(
             command
         )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"Guardian {running_build().summary()}",
+        help="Show the running Guardian build",
+    )
     args = parser.parse_args(argv)
+    if args.command == "diagnose":
+        print(version_diagnostics(running_build()))
     report = (monitor or Monitor(Fedora())).snapshot()
     print(f"Observed at {report.observed_at.isoformat(timespec='seconds')}")
     if args.command in ("status", "diagnose"):

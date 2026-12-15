@@ -15,6 +15,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, WarningPolicy  # noqa: E402
+from .build_info import operating_system, running_build, version_diagnostics  # noqa: E402
 from .charge_bus import call_charge  # noqa: E402
 from .charging_controls import ChargingControls  # noqa: E402
 from .core import Battery, Report, Source  # noqa: E402
@@ -163,6 +164,16 @@ class GuardianWindow(Adw.ApplicationWindow):
             self.charging_controls.status.bind_property(
                 "subtitle", self.profile_limit_status, "subtitle", GObject.BindingFlags.SYNC_CREATE
             )
+            for property_name in ("label", "sensitive"):
+                self.charging_controls.apply.bind_property(
+                    property_name,
+                    self.profile_apply,
+                    property_name,
+                    GObject.BindingFlags.SYNC_CREATE,
+                )
+            self.profile_apply.connect(
+                "clicked", lambda *_: self.charging_controls.apply.emit("clicked")
+            )
             for property_name in ("title", "visible"):
                 self.charging_controls.message.bind_property(
                     property_name,
@@ -197,9 +208,34 @@ class GuardianWindow(Adw.ApplicationWindow):
         diagnostics = Adw.ButtonRow(title=_("Hardware Diagnostics"))
         diagnostics.connect("activated", self._show_diagnostics)
         group.add(diagnostics)
+        about = Adw.ButtonRow(title=_("About Guardian"))
+        about.connect("activated", self._show_about)
+        group.add(about)
         self.pages["settings"].add(group)
         if self.simulation:
             self._simulation_settings()
+
+    def _show_about(self, _row) -> None:
+        build = self.get_application().build
+        dialog = Adw.AboutDialog(
+            application_name=_("Guardian"),
+            application_icon=APPLICATION_ID,
+            developer_name="Karbaal",
+            version=build.version or _("Unavailable"),
+            license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/Karbaal",
+            comments="\n".join(
+                (
+                    _("Laptop battery monitoring and protection for Fedora."),
+                    _("RPM release: %s") % (build.rpm_release or _("Unavailable")),
+                    _("Build commit: %s") % (build.commit or _("Unavailable")),
+                    _("Operating system: %s") % operating_system(),
+                )
+            ),
+            debug_info=version_diagnostics(build),
+            debug_info_filename="guardian-build.txt",
+        )
+        dialog.present(self)
 
     def _build_protection(self) -> None:
         path = self.preference_file.with_name(
@@ -220,6 +256,8 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.profile_limit_status = Adw.ActionRow(
             title=_("Selected charge limit"), use_markup=False, visible=self.host_integrations
         )
+        self.profile_apply = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.profile_limit_status.add_suffix(self.profile_apply)
         group.add(self.profile_limit_status)
         self.profile_limit_message = Adw.ActionRow(use_markup=False, visible=False)
         group.add(self.profile_limit_message)
@@ -725,6 +763,13 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.last_updated = Adw.ActionRow(title=_("Last updated"), use_markup=False)
         self.diagnostics_summary.add(self.external_power)
         self.diagnostics_summary.add(self.last_updated)
+        self.diagnostics_summary.add(
+            Adw.ActionRow(
+                title=_("Application versions"),
+                subtitle=version_diagnostics(self.get_application().build),
+                use_markup=False,
+            )
+        )
         self.diagnostics_page.add(self.diagnostics_summary)
         self.charging_diagnostics = Adw.PreferencesGroup()
         self.charging_diagnostic_row = Adw.ActionRow(
@@ -821,6 +866,7 @@ class GuardianApplication(Adw.Application):
             else Gio.ApplicationFlags.HANDLES_COMMAND_LINE
         )
         super().__init__(application_id=APPLICATION_ID, flags=flags)
+        self.build = running_build()
         self.simulation = simulation
         self.present_background_warning = False
         if not simulation:

@@ -252,3 +252,21 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   the user in the installed application.
 - [ ] Verify authorized limit changes and resulting AC charge behavior in
   an active local GNOME session.
+
+## Application identity and charging authorization
+
+- [x] Verify installed release 12 files, charging D-Bus activation and status,
+  and the registered Polkit action and its active-local administrator policy.
+  The available GNOME user session is active, remote and seatless. The GTK
+  launcher process runs in a user-manager scope. Polkit refused its request
+  without a challenge. GNOME Shell logs also showed authentication-agent
+  activity for a separate system authentication request.
+- [x] Add a native About dialog and CLI version reporting. Embed RPM build
+  metadata from the source archive and report running and installed builds
+  independently in diagnostics.
+- [x] Check profile limit requests without interaction and let users request
+  system authentication explicitly. Surface session, agent, cancellation,
+  policy and hardware errors while retaining the driver-reported limit.
+- [ ] Verify the RPM upgrade and installed desktop entry on the host.
+- [ ] Authenticate through GNOME and verify a hardware threshold change and
+  restoration using the installed application.

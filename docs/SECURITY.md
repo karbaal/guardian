@@ -9,11 +9,16 @@ device identifiers. It may show standard battery names such as BAT0.
 ## Live protection boundaries
 
 The Fedora charging unit can only write the fixed end-threshold and supported
-charging-behavior attributes for a validated internal battery. New operations
-require Polkit administrator authentication from an active local session.
-Polkit checks the unique system bus sender and determines its session. The
-service checks the original sender UID again after authentication before a
-write. GNOME supplies the authentication agent for its session. Automatic
+charging-behavior attributes for a validated internal battery. Polkit authorizes
+new operations against the original unique system bus sender. The shipped
+policy requires administrator authentication for active local sessions and
+denies requests in other session classes. On denial, the service uses logind
+session information for diagnostics only. System policies that permit remote
+administration still go through the same sender validation and Polkit check.
+Profile selection asks Polkit without interaction. **Authorize and Apply**
+explicitly allows a prompt through the session's system authentication agent.
+The service checks the original sender UID again after authorization before a
+write. Guardian runs as the signed-in user and GNOME handles credentials. Automatic
 charging restoration is limited to the verified pre-override state authorized
 at override start. The private root-owned journal is used to reconcile
 interruptions. Treat ambiguous ownership, missing data, and readback

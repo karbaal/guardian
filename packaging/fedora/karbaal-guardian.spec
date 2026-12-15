@@ -44,6 +44,23 @@ controls for supported hardware.
 %install
 %pyproject_install
 %pyproject_save_files karbaal_guardian
+# Git archives record the source commit in a PAX header that survives an SRPM rebuild.
+%{python3} - "%{SOURCE0}" "%{version}" "%{release}" \
+    "%{buildroot}%{python3_sitelib}/karbaal_guardian/_rpm_build.json" <<'PYTHON'
+import json
+import re
+import sys
+import tarfile
+from pathlib import Path
+
+source, version, release, output = sys.argv[1:]
+with tarfile.open(source) as archive:
+    commit = next(iter(archive)).pax_headers.get("comment", "")
+if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
+    raise SystemExit("Guardian Source0 must be a Git archive of a commit")
+metadata = {"version": version, "rpm_release": release, "commit": commit}
+Path(output).write_text(json.dumps(metadata) + "\n", encoding="utf-8")
+PYTHON
 desktop-file-install --dir=%{buildroot}%{_datadir}/applications data/%{app_id}.desktop
 install -Dpm0644 data/%{app_id}.metainfo.xml \
     %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
@@ -85,6 +102,7 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %doc README.md
 %{_bindir}/guardian
 %{_bindir}/guardian-gtk
+%{python3_sitelib}/karbaal_guardian/_rpm_build.json
 %{_unitdir}/karbaal-guardian-charging.service
 %{_userunitdir}/karbaal-guardian-monitor.service
 %{_datadir}/dbus-1/system-services/%{app_id}.Charging.service
