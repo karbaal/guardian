@@ -12,6 +12,9 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.scripts]
+guardian = "karbaal_guardian.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.11", "mypy>=1.15", "setuptools>=77", "wheel"]
 
@@ -33,3 +36,7 @@ pythonpath = ["src"]
 python_version = "3.12"
 check_untyped_defs = true
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["gi", "gi.*", "pyudev"]
+ignore_missing_imports = true
