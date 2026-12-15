@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""User preferences stored independently of hardware configuration."""
+
+import json
+import logging
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD
+
+LOG = logging.getLogger(__name__)
+
+
+def preference_path() -> Path:
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    if not config.is_absolute():
+        config = Path.home() / ".config"
+    return config / "karbaal-guardian" / "preferences.json"
+
+
+def load_threshold(path: Path) -> int:
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(stored, dict):
+            value = stored.get("low_battery_threshold")
+            if type(value) is int and 1 <= value <= 100:
+                return value
+        LOG.warning("invalid_notification_preferences")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        LOG.warning("notification_preferences_unreadable", exc_info=True)
+    return DEFAULT_LOW_BATTERY_THRESHOLD
+
+
+def save_threshold(path: Path, value: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            json.dump({"low_battery_threshold": value}, handle)
+            handle.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)

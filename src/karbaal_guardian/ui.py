@@ -1,140 +1,415 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Libadwaita desktop application."""
 
+import logging
+from datetime import UTC, datetime
 from gettext import gettext as _
+from pathlib import Path
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
 
-from .core import Report  # noqa: E402
+from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, LowBatteryAlerts  # noqa: E402
+from .core import Battery, Report, Source  # noqa: E402
+from .dashboard import DASHBOARD_CSS, BatterySummary  # noqa: E402
 from .fedora import Fedora  # noqa: E402
 from .identity import APPLICATION_ID  # noqa: E402
 from .live import LiveMonitor  # noqa: E402
+from .preferences import load_threshold, preference_path, save_threshold  # noqa: E402
 from .presentation import external, metric_rows, threshold_rows  # noqa: E402
 from .services import Monitor  # noqa: E402
 
+LOG = logging.getLogger(__name__)
+
 
 class GuardianWindow(Adw.ApplicationWindow):
-    def __init__(self, application, monitor: Monitor) -> None:
+    def __init__(self, application: "GuardianApplication") -> None:
         super().__init__(
-            application=application, title=_("Guardian"), default_width=820, default_height=680
+            application=application, title=_("Guardian"), default_width=760, default_height=660
         )
+        self.simulation = application.simulation
+        self.preference_file = application.preference_file
+        self.threshold = (
+            DEFAULT_LOW_BATTERY_THRESHOLD
+            if self.simulation
+            else load_threshold(self.preference_file)
+        )
+        self.alert_policy = LowBatteryAlerts()
         self.stack = Adw.ViewStack()
         toolbar = Adw.ToolbarView(content=self.stack)
         header = Adw.HeaderBar()
         switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
         header.set_title_widget(switcher)
-        self.live = LiveMonitor(monitor, self.render)
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Refresh readings"))
-        refresh.connect("clicked", lambda *_: self.live.refresh())
-        header.pack_end(refresh)
+        self.live = None
+        if application.monitor is not None:
+            live = LiveMonitor(application.monitor, self._publish_report)
+            self.live = live
+            refresh = Gtk.Button(
+                icon_name="view-refresh-symbolic", tooltip_text=_("Refresh readings")
+            )
+            refresh.connect("clicked", lambda *_: live.refresh())
+            header.pack_end(refresh)
         toolbar.add_top_bar(header)
-        bottom = Adw.ViewSwitcherBar(stack=self.stack)
-        toolbar.add_bottom_bar(bottom)
+        if self.simulation:
+            title = _("Guardian — Simulation")
+            self.set_title(title)
+            toolbar.add_top_bar(Adw.Banner(title=_("Simulated battery readings"), revealed=True))
+        else:
+            title = _("Guardian")
+        self.bottom_switcher = Adw.ViewSwitcherBar(stack=self.stack)
+        toolbar.add_bottom_bar(self.bottom_switcher)
         self.set_content(toolbar)
-        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 700sp"))
-        breakpoint.add_setter(bottom, "reveal", True)
-        breakpoint.add_setter(header, "title-widget", Adw.WindowTitle(title=_("Guardian")))
+        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 600sp"))
+        breakpoint.add_setter(self.bottom_switcher, "reveal", True)
+        breakpoint.add_setter(header, "title-widget", Adw.WindowTitle(title=title))
         self.add_breakpoint(breakpoint)
 
         self.pages = {}
         for name, title, icon in (
             ("dashboard", _("Dashboard"), "battery-good-symbolic"),
-            ("battery", _("Battery Information"), "dialog-information-symbolic"),
-            ("compatibility", _("Hardware Compatibility"), "computer-symbolic"),
+            ("protection", _("Protection"), "security-high-symbolic"),
             ("settings", _("Settings"), "preferences-system-symbolic"),
         ):
             page = Adw.PreferencesPage()
             self.stack.add_titled_with_icon(page, name, title, icon)
             self.pages[name] = page
-        self.groups: dict[str, list] = {name: [] for name in self.pages}
+
         self.report: Report | None = None
-        self.show_sources = True
-        self.settings()
-        for name in ("dashboard", "battery", "compatibility"):
-            self.group(name, _("Reading battery information"))
+        self.summaries: dict[str, BatterySummary] = {}
+        self.diagnostics: Adw.Dialog | None = None
+        self.dashboard_empty = Adw.PreferencesGroup()
+        self.dashboard_message = Gtk.Label(
+            label=_("Reading battery information…"), wrap=True, css_classes=["dim-label"]
+        )
+        self.dashboard_empty.add(self.dashboard_message)
+        self.pages["dashboard"].add(self.dashboard_empty)
+        self.dashboard_protection = Adw.PreferencesGroup()
+        self.protection_link = Adw.ActionRow(
+            title=_("Battery protection"), activatable=True, use_markup=False
+        )
+        self.protection_link.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        self.protection_link.connect(
+            "activated", lambda *_: self.stack.set_visible_child_name("protection")
+        )
+        self.dashboard_protection.add(self.protection_link)
+        self.pages["dashboard"].add(self.dashboard_protection)
+        self._update_protection_status()
+        self._build_protection()
+        self._build_settings()
         self.connect("close-request", self._close)
-        self.live.start()
+        if self.live is not None:
+            self.live.start()
+        else:
+            self._simulate()
 
-    def group(self, page: str, title: str, rows=()) -> None:
-        group = Adw.PreferencesGroup(title=title)
-        for label, value in rows:
-            group.add(Adw.ActionRow(title=label, subtitle=value, use_markup=False))
-        self.pages[page].add(group)
-        self.groups[page].append(group)
-
-    def settings(self) -> None:
-        group = Adw.PreferencesGroup(title=_("This session"))
-        pause = Adw.SwitchRow(title=_("Pause automatic updates"))
-        pause.connect("notify::active", lambda row, _: self.live.set_paused(row.get_active()))
-        group.add(pause)
-        sources = Adw.SwitchRow(title=_("Show measurement sources"), active=True)
-        sources.connect("notify::active", self._toggle_sources)
-        group.add(sources)
+    def _build_settings(self) -> None:
+        group = Adw.PreferencesGroup()
+        if self.live is not None:
+            pause = Adw.SwitchRow(title=_("Pause automatic updates"))
+            pause.connect("notify::active", self._pause_updates)
+            group.add(pause)
+        diagnostics = Adw.ButtonRow(title=_("Hardware Diagnostics"))
+        diagnostics.connect("activated", self._show_diagnostics)
+        group.add(diagnostics)
         self.pages["settings"].add(group)
-        self.group(
-            "settings",
-            _("About Guardian"),
-            [
-                (_("Karbaal Guardian"), _("Read-only Fedora battery monitoring")),
-            ],
+        if self.simulation:
+            self._simulation_settings()
+
+    def _build_protection(self) -> None:
+        limit = Adw.PreferencesGroup(title=_("Charge limit"))
+        limit.add(
+            Adw.SwitchRow(
+                title=_("Limit charging"),
+                subtitle=_("Charge limit management is not available in this version."),
+                sensitive=False,
+            )
+        )
+        self.pages["protection"].add(limit)
+        self._notification_settings()
+
+    def _pause_updates(self, row, _) -> None:
+        if self.live is not None:
+            self.live.set_paused(row.get_active())
+            self._update_protection_status()
+
+    def _update_protection_status(self) -> None:
+        if self.live is not None and self.live.paused:
+            status = _("Automatic updates paused")
+        elif self.report is None or not self.report.batteries:
+            status = _("Waiting for battery readings")
+        else:
+            status = _("Low-battery alerts at %(threshold)s%%") % {"threshold": self.threshold}
+        self.protection_link.set_subtitle(status)
+
+    def _notification_settings(self) -> None:
+        group = Adw.PreferencesGroup(title=_("Low-battery notifications"))
+        self.alert_threshold = Adw.SpinRow.new_with_range(1, 100, 1)
+        self.alert_threshold.set_title(_("Notify at or below (%)"))
+        self.alert_threshold.set_subtitle(_("Alerts are active while Guardian is open."))
+        self.alert_threshold.set_snap_to_ticks(True)
+        self.alert_threshold.set_value(self.threshold)
+        self.alert_threshold.connect("notify::value", self._threshold_changed)
+        group.add(self.alert_threshold)
+        self.test_notification = Adw.ButtonRow(title=_("Test Notification"))
+        self.test_notification.connect("activated", self._test_notification)
+        group.add(self.test_notification)
+        self.preference_error = Adw.ActionRow(title=_("Could not save notification preference"))
+        self.preference_error.set_visible(False)
+        group.add(self.preference_error)
+        group.add(
+            Adw.ActionRow(
+                title=_("Automatic power action"),
+                subtitle=_("Unavailable in this version"),
+                sensitive=False,
+            )
+        )
+        group.add(
+            Adw.SwitchRow(
+                title=_("Background monitoring"),
+                subtitle=_("Alerts run while Guardian is open"),
+                sensitive=False,
+            )
+        )
+        self.pages["protection"].add(group)
+
+    def _threshold_changed(self, row, _) -> None:
+        self.threshold = round(row.get_value())
+        self._update_protection_status()
+        if not self.simulation:
+            try:
+                save_threshold(self.preference_file, self.threshold)
+            except OSError:
+                LOG.warning("notification_preferences_save_failed", exc_info=True)
+                self.preference_error.set_visible(True)
+            else:
+                self.preference_error.set_visible(False)
+        if self.simulation and self.report is not None:
+            self._check_alerts(self.report)
+        elif self.live is not None and not self.live.paused:
+            self.live.refresh()
+
+    def _simulation_settings(self) -> None:
+        group = Adw.PreferencesGroup(title=_("Battery simulation"))
+        self.simulated_charge = Adw.SpinRow.new_with_range(0, 100, 1)
+        self.simulated_charge.set_title(_("Simulated charge (%)"))
+        self.simulated_charge.set_snap_to_ticks(True)
+        self.simulated_charge.set_value(21)
+        group.add(self.simulated_charge)
+        self.simulated_states = ("Discharging", "Charging", "Full", "Not charging")
+        self.simulated_state = Adw.ComboRow(
+            title=_("Simulated battery state"),
+            model=Gtk.StringList.new([_(state) for state in self.simulated_states]),
+        )
+        group.add(self.simulated_state)
+        self.simulated_ac = Adw.SwitchRow(title=_("Simulated AC power connected"))
+        group.add(self.simulated_ac)
+        self.simulated_unavailable = Adw.SwitchRow(title=_("Battery readings unavailable"))
+        group.add(self.simulated_unavailable)
+        for row, prop in (
+            (self.simulated_charge, "value"),
+            (self.simulated_state, "selected"),
+            (self.simulated_ac, "active"),
+            (self.simulated_unavailable, "active"),
+        ):
+            row.connect(f"notify::{prop}", self._simulate)
+        self.pages["settings"].add(group)
+
+    def _simulate(self, *_args) -> None:
+        state = self.simulated_states[self.simulated_state.get_selected()]
+        battery = Battery(
+            _("Simulated battery"),
+            {
+                "percentage": round(self.simulated_charge.get_value()),
+                "state": state,
+                "power_W": {"Discharging": 7.4, "Charging": 23.8}.get(state, 0),
+                "health": 92,
+                "full_Wh": 46,
+                "design_Wh": 50,
+                "cycles": 120,
+            },
+        )
+        unavailable = self.simulated_unavailable.get_active()
+        self._publish_report(
+            Report(
+                datetime.now(UTC),
+                {} if unavailable else {battery.name: {Source.SIMULATED: battery}},
+                self.simulated_ac.get_active(),
+                Source.SIMULATED,
+                {Source.SIMULATED: _("Battery readings unavailable")} if unavailable else {},
+            )
         )
 
-    def _toggle_sources(self, row, _) -> None:
-        self.show_sources = row.get_active()
-        if self.report:
-            self.render(self.report)
+    def _send_notification(self, identifier: str, title: str, body: str) -> None:
+        if self.simulation:
+            identifier = f"simulation-{identifier}"
+            title = _("Simulation: %(title)s") % {"title": title}
+        notification = Gio.Notification.new(title)
+        notification.set_body(body)
+        notification.set_icon(Gio.ThemedIcon.new("battery-low-symbolic"))
+        self.get_application().send_notification(identifier, notification)
+
+    def _test_notification(self, _row) -> None:
+        self._send_notification(
+            "test-battery-alert",
+            _("Guardian test notification"),
+            _("Low-battery alert threshold: %(threshold)s%%.") % {"threshold": self.threshold},
+        )
+
+    def _check_alerts(self, report: Report) -> None:
+        for name, remaining in self.alert_policy.update(report, self.threshold):
+            self._send_notification(
+                f"low-battery-{name}",
+                _("Low battery"),
+                _("%(battery)s has %(remaining)s charge remaining.")
+                % {
+                    "battery": name,
+                    "remaining": f"{remaining:.0f}%",
+                },
+            )
+
+    def _publish_report(self, report: Report | None) -> None:
+        if report is not None:
+            self._check_alerts(report)
+        self.render(report)
 
     def _close(self, *args) -> bool:
-        self.live.close()
+        if self.live is not None:
+            self.live.close()
         return False
 
     def render(self, report: Report | None) -> None:
+        previous = self.report
         self.report = report
-        for name in ("dashboard", "battery", "compatibility"):
-            for group in self.groups[name]:
-                self.pages[name].remove(group)
-            self.groups[name].clear()
-            if report is None:
-                self.group(name, _("Battery information unavailable"))
-            elif not report.batteries:
-                message = (
-                    _("Battery readings unavailable")
-                    if report.issues
-                    else _("No system battery detected")
-                )
-                self.group(name, message)
-        if report is None:
+        batteries = report.batteries if report else {}
+        dashboard = self.pages["dashboard"]
+        if self.summaries.keys() != batteries.keys():
+            dashboard.remove(self.dashboard_protection)
+            for summary in self.summaries.values():
+                dashboard.remove(summary)
+            self.summaries = {}
+            for name in batteries:
+                summary = BatterySummary()
+                if len(batteries) > 1:
+                    summary.set_title(name)
+                dashboard.add(summary)
+                self.summaries[name] = summary
+            dashboard.add(self.dashboard_protection)
+        for name, sources in batteries.items():
+            self.summaries[name].update(sources)
+
+        self.dashboard_empty.set_visible(not batteries)
+        if not batteries:
+            self.dashboard_message.set_label(
+                _("Battery readings unavailable")
+                if report is None or report.issues
+                else _("No system battery detected")
+            )
+        self._update_protection_status()
+        if self.diagnostics is not None and report != previous:
+            self._refresh_diagnostics()
+
+    def _show_diagnostics(self, _row) -> None:
+        if self.diagnostics is not None:
             return
-        self.group(
-            "dashboard",
-            _("Power supply"),
-            [
-                (_("External power"), external(report)),
-                (_("Last updated"), report.observed_at.astimezone().strftime("%X")),
-            ],
+        self.diagnostics = Adw.Dialog(
+            title=_("Hardware Diagnostics"), content_width=580, content_height=640
         )
-        for name, readings in report.batteries.items():
-            rows = metric_rows(readings, summary=True, sources=self.show_sources)
-            self.group("dashboard", name, rows)
-            self.group("battery", name, metric_rows(readings, sources=self.show_sources))
-            self.group("compatibility", name, threshold_rows(readings, report))
-        if report.issues:
-            for name in ("dashboard", "battery", "compatibility"):
-                self.group(
-                    name,
-                    _("Source availability"),
-                    [(_(source), _(issue)) for source, issue in report.issues.items()],
+        self.diagnostics.connect("closed", self._diagnostics_closed)
+        self.diagnostics_page = Adw.PreferencesPage()
+        self.diagnostics_groups: list[Adw.PreferencesGroup] = []
+        self.diagnostic_sources: dict[str, Adw.ExpanderRow] = {}
+        self.diagnostics_summary = Adw.PreferencesGroup()
+        self.external_power = Adw.ActionRow(title=_("External power"), use_markup=False)
+        self.last_updated = Adw.ActionRow(title=_("Last updated"), use_markup=False)
+        self.diagnostics_summary.add(self.external_power)
+        self.diagnostics_summary.add(self.last_updated)
+        self.diagnostics_page.add(self.diagnostics_summary)
+        toolbar = Adw.ToolbarView(content=self.diagnostics_page)
+        toolbar.add_top_bar(Adw.HeaderBar())
+        self.diagnostics.set_child(toolbar)
+        self.diagnostics_evidence: tuple | None = None
+        self._refresh_diagnostics()
+        self.diagnostics.present(self)
+
+    def _diagnostics_closed(self, _dialog) -> None:
+        self.diagnostics = None
+        self.diagnostics_groups.clear()
+        self.diagnostic_sources.clear()
+
+    def _refresh_diagnostics(self) -> None:
+        report = self.report
+        self.diagnostics_summary.set_visible(report is not None)
+        if report is not None:
+            self.external_power.set_subtitle(external(report))
+            self.last_updated.set_subtitle(report.observed_at.astimezone().strftime("%X"))
+        evidence = (
+            [
+                (name, threshold_rows(battery, report), metric_rows(battery))
+                for name, battery in report.batteries.items()
+            ]
+            if report is not None
+            else []
+        )
+        issues = (
+            [(_(source), _(issue)) for source, issue in report.issues.items()]
+            if report is not None
+            else []
+        )
+        if not evidence and not issues:
+            issues = [
+                (
+                    _("No system battery detected")
+                    if report is not None
+                    else _("Battery readings unavailable"),
+                    "",
                 )
+            ]
+        if self.diagnostics_evidence == (evidence, issues):
+            return
+        self.diagnostics_evidence = (evidence, issues)
+
+        expanded = {name for name, row in self.diagnostic_sources.items() if row.get_expanded()}
+        for group in self.diagnostics_groups:
+            self.diagnostics_page.remove(group)
+        self.diagnostics_groups.clear()
+        self.diagnostic_sources.clear()
+        for name, thresholds, metrics in evidence:
+            group = Adw.PreferencesGroup(title=name)
+            for label, value in thresholds:
+                group.add(Adw.ActionRow(title=label, subtitle=value, use_markup=False))
+            sources = Adw.ExpanderRow(title=_("Measurement Sources"), expanded=name in expanded)
+            for label, value in metrics:
+                sources.add_row(Adw.ActionRow(title=label, subtitle=value, use_markup=False))
+            group.add(sources)
+            self.diagnostics_page.add(group)
+            self.diagnostics_groups.append(group)
+            self.diagnostic_sources[name] = sources
+        if issues:
+            group = Adw.PreferencesGroup()
+            for source, issue in issues:
+                group.add(Adw.ActionRow(title=source, subtitle=issue, use_markup=False))
+            self.diagnostics_page.add(group)
+            self.diagnostics_groups.append(group)
 
 
 class GuardianApplication(Adw.Application):
-    def __init__(self, monitor: Monitor | None = None) -> None:
-        super().__init__(application_id=APPLICATION_ID)
-        self.monitor = monitor or Monitor(Fedora())
+    def __init__(
+        self,
+        monitor: Monitor | None = None,
+        *,
+        simulation: bool = False,
+        preference_file: Path | None = None,
+    ) -> None:
+        flags = (
+            Gio.ApplicationFlags.NON_UNIQUE if simulation else (Gio.ApplicationFlags.DEFAULT_FLAGS)
+        )
+        super().__init__(application_id=APPLICATION_ID, flags=flags)
+        self.simulation = simulation
+        self.preference_file = preference_file or preference_path()
+        self.monitor = None if simulation else (monitor or Monitor(Fedora()))
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", self._quit)
         self.add_action(quit_action)
@@ -145,8 +420,17 @@ class GuardianApplication(Adw.Application):
             window.close()
         self.quit()
 
+    def do_startup(self) -> None:
+        Adw.Application.do_startup(self)
+        if (display := Gdk.Display.get_default()) is not None:
+            provider = Gtk.CssProvider()
+            provider.load_from_string(DASHBOARD_CSS)
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
     def do_activate(self) -> None:
-        window = self.get_active_window() or GuardianWindow(self, self.monitor)
+        window = self.get_active_window() or GuardianWindow(self)
         window.present()
 
 

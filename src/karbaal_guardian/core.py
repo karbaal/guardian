@@ -21,6 +21,7 @@ class Source(StrEnum):
     UPOWER = "UPower"
     UDEV = "udev"
     CALCULATED = "Calculated"
+    SIMULATED = "Simulated"
 
 
 Value = float | int | str | bool
@@ -76,7 +77,7 @@ def integer(value: object, maximum: int | None = None) -> int | None:
 
 def measurements(batteries: Mapping[Source, Battery]) -> dict[str, tuple[Value, Source]]:
     result: dict[str, tuple[Value, Source]] = {}
-    for source in (Source.UPOWER, Source.SYSFS):
+    for source in (Source.SIMULATED, Source.UPOWER, Source.SYSFS):
         if battery := batteries.get(source):
             for name, value in battery.measurements.items():
                 result.setdefault(name, (value, source))

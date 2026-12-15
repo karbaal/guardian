@@ -37,3 +37,24 @@
 Public readiness still depends on identity verification, a confirmed private
 security contact and distribution approval. GitHub Actions and COPR are
 prepared locally. Fedora 45 x86_64 is the verified environment.
+
+## Low-battery notifications
+
+- [x] Configurable 20% default, per-episode deduplication, and AC suppression.
+- [x] Native GNOME notification delivery and Protection test button.
+- [x] Labeled development simulator with in-memory battery data and preferences.
+- [x] Automated policy, preference, and GTK integration coverage.
+
+## GTK interface redesign
+
+- [x] Dashboard, Protection and Settings navigation with a narrow bottom bar.
+- [x] Battery indicator, charge, state, health, power and alert status on the
+  Dashboard. Detailed measurements and diagnostic sources are expandable.
+- [x] Preserve read-only monitoring, notifications, diagnostics and the four CLI
+  commands. Present future protection controls as unavailable.
+- [x] Verify simulated 100%, 60%, 20% and 5% readings, charging and discharging,
+  unavailable readings, wide light and narrow dark layouts on Fedora GNOME.
+- [x] Run all 25 tests on the GNOME display, smoke-test all CLI commands, and
+  verify Ruff formatting, Ruff lint, mypy and staged whitespace checks.
+- [ ] User approval of the GTK redesign before implementing protection actions
+  or charge threshold management.
