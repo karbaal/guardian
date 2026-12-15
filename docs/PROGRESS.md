@@ -56,5 +56,10 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   unavailable readings, wide light and narrow dark layouts on Fedora GNOME.
 - [x] Run all 25 tests on the GNOME display, smoke-test all CLI commands, and
   verify Ruff formatting, Ruff lint, mypy and staged whitespace checks.
+- [x] Build local RPM release 3 from `5654dfe`, verify the isolated
+  install, upgrade, launch and removal lifecycle, and run all four GTK tests
+  against the installed package in Xvfb.
+- [x] Upgrade the approved local Fedora installation, verify the GNOME
+  launcher starts the packaged redesign, and confirm preference preservation.
 - [ ] User approval of the GTK redesign before implementing protection actions
   or charge threshold management.

@@ -146,7 +146,7 @@ def test_simulation_and_native_notifications(tmp_path, monkeypatch):
 
 def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
     pytest.importorskip("gi")
-    from karbaal_guardian.ui import Adw, Gtk, GuardianApplication
+    from karbaal_guardian.ui import Adw, Gtk, GuardianApplication, GuardianWindow
 
     Gtk.init_check()
     from gi.repository import Gdk, GLib
@@ -161,6 +161,7 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
     app.activate()
     window = app.get_active_window()
     manager = app.get_style_manager()
+    narrow_window = None
 
     def wait_for(predicate):
         deadline = monotonic() + 2
@@ -170,6 +171,7 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert predicate()
 
     try:
+        wait_for(lambda: window.get_mapped() and window.get_width() >= 600)
         summary = window.summaries["Simulated battery"]
         assert not summary.details.get_expanded()
         assert summary.indicator.get_accessible_role() == Gtk.AccessibleRole.PROGRESS_BAR
@@ -210,11 +212,13 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         assert window.protection_link.get_subtitle() == "Waiting for battery readings"
 
         assert not window.bottom_switcher.get_reveal()
-        window.set_default_size(360, 620)
-        wait_for(lambda: window.bottom_switcher.get_reveal() and window.get_width() < 600)
-        assert window.get_width() <= 400
-        window.protection_link.activate()
-        assert window.stack.get_visible_child_name() == "protection"
+        narrow_window = GuardianWindow(app)
+        narrow_window.set_default_size(360, 620)
+        narrow_window.present()
+        wait_for(lambda: narrow_window.get_mapped() and narrow_window.bottom_switcher.get_reveal())
+        assert 0 < narrow_window.get_width() <= 400
+        narrow_window.protection_link.activate()
+        assert narrow_window.stack.get_visible_child_name() == "protection"
 
         for scheme, dark in (
             (Adw.ColorScheme.FORCE_LIGHT, False),
@@ -224,5 +228,7 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             wait_for(lambda dark=dark: manager.get_dark() == dark)
     finally:
         manager.set_color_scheme(Adw.ColorScheme.DEFAULT)
+        if narrow_window is not None:
+            narrow_window.close()
         window.close()
         app.quit()

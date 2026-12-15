@@ -21,3 +21,16 @@ Use `rpmlint -r packaging/fedora/karbaal-guardian.rpmlintrc RPM SRPM`.
 The configuration handles Libadwaita's explicit dependency because Guardian
 loads it through GObject introspection. A local Source0 archive is expected
 during release preparation. Set the verified upstream source URL at publication.
+
+## Local milestone updates
+
+After verifying an implementation milestone, build a local RPM from the
+verified commit with a release greater than the installed release. Test it
+in a disposable Fedora environment and request approval before changing the
+system package. Check for a queued Fedora offline transaction before starting
+a live DNF transaction. A live upgrade can invalidate the offline queue.
+
+Preserve the user's XDG preferences. After upgrading, close the running
+Guardian instances and launch Guardian from its installed desktop entry.
+Verify the installed RPM and confirm that the launcher started a fresh
+process using the packaged executable.

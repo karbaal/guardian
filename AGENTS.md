@@ -7,4 +7,5 @@
 - Use synthetic hardware fixtures. Preserve provenance and distinguish missing, configured, measured and calculated data.
 - Keep private machine data, reports, virtual environments and generated artifacts out of Git.
 - Public distribution, remote creation, pushes, uploads and privileged host changes require explicit authorization.
+- After each verified implementation milestone, update the local Guardian installation if needed. Request approval before a privileged install. Preserve preferences, close existing Guardian windows, relaunch from the installed desktop entry, and verify that the launcher opens the updated build.
 - Update the documentation and progress checklist with implementation and verification results.
