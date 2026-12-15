@@ -143,8 +143,14 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   seconds with no GTK process.
 - [ ] Verify visible lock-screen behavior on native GNOME after the approved
   local upgrade. The service and countdown run without a GTK process.
-- [ ] With approval for the local install and hardware write, verify the
-  configured 60% setting and inspect persistence across approved events.
+- [x] Upgrade the approved local Fedora installation to RPM release 9, verify
+  the package, and relaunch the upgraded application from the installed
+  desktop entry.
+- [x] Apply an approved end limit through Guardian’s authorized charging
+  service and independently confirm the driver’s sysfs readback. The
+  previously configured, inactive UPower and udev values remain separate.
+- [ ] Observe charging behavior above the limit with confirmed external
+  power. Verify persistence across separately approved events.
 - [ ] Verify the 20% and 60-second hibernate workflow on the host after
   persistent swap, resume configuration, and dispatch authorization are
   separately approved and verified. Ask again immediately before hibernating.
