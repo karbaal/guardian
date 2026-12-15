@@ -31,8 +31,16 @@ under `$XDG_CONFIG_HOME/karbaal-guardian/preferences.json`, with
 `~/.config` as the default configuration root. The development launcher
 injects synthetic snapshots and keeps its preferences in memory.
 
-Profile previews are window-local GTK state. In the simulator they supply the
-charge target and warning threshold. A verified-limit preview requires explicit
-synthetic verification, connected simulated AC, and a battery that has reached
-the target while idle. Live monitoring keeps the existing notification preference
-and does not derive verification from observed thresholds.
+The profile library and charging policy are platform-independent. The simulator
+saves its profile library and active selection in a versioned JSON file next to
+the regular preferences, with separate storage and atomic writes. An update
+checks the prior saved revision under a lock before replacing it. The native
+editor and Dashboard share the active preview profile.
+
+A session override changes only the requested charging mode. The simulated
+adapter independently reports observed mode and maximum charge, and the UI
+uses matching readback to show the effective charging mode. The Dashboard's
+verified-limit battery state additionally requires synthetic verification,
+connected simulated AC and an idle battery at the target. Closing the window
+drops the override. No charging adapter is instantiated for live controls in
+this milestone.

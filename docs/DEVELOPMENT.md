@@ -33,11 +33,18 @@ state to exercise charging, full and idle cases. Use **Protection → Test
 Notification** to verify desktop delivery independently of battery state.
 
 For profile review, open **Protection** and select Desk, Balanced, Travel, or
-Custom. The cards adjust the simulator's thresholds for this window. The
-**Dashboard preview** selector in Settings offers charging, simulated verified
+Custom. Use **Edit Selected Profile** or **New Profile** to edit thresholds, icons,
+notifications and simulated protective options. The preview profiles and
+selection survive restart in the separate `simulation-profiles.json` file.
+The **Dashboard preview** selector in Settings offers charging, simulated verified
 limit, discharging, low, critical, full, and unavailable presets. Reopen
 Dashboard after selecting a preset. Use **Adjust simulated readings** to
 compare AC connected and disconnected, or a verified and unverified limit.
+With simulated AC connected, try Pause, Resume, or a temporary 100% target
+under **Dashboard → Charging controls**. **Simulated charging hardware**
+lets you turn off individual capabilities or fail the next readback. Unplugging
+requests a return to the profile. A failed restoration remains visible for
+manual retry. Closing the simulator discards all overrides.
 
 For layout review, check the Dashboard at 100%, 60%, 20%, and 5%. The simulator
 supplies synthetic health, power and capacity readings. Toggle **Battery
@@ -46,5 +53,5 @@ moves to the bottom bar. The desktop follows the GNOME appearance. GTK tests
 exercise both color schemes with application-local overrides.
 
 The simulator labels the window, measurements and alerts as simulated. It uses
-in-memory readings and preferences and starts without initializing any hardware
+in-memory readings and overrides and starts without initializing any hardware
 adapter or system battery monitor. The helper is available in the source checkout.

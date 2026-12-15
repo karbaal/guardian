@@ -35,12 +35,16 @@ def load_threshold(path: Path) -> int:
 
 
 def save_threshold(path: Path, value: int) -> None:
+    write_json(path, {"low_battery_threshold": value})
+
+
+def write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary = Path(handle.name)
     try:
         with handle:
-            json.dump({"low_battery_threshold": value}, handle)
+            json.dump(payload, handle)
             handle.write("\n")
         temporary.replace(path)
     finally:

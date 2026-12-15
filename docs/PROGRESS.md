@@ -76,3 +76,15 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   a rootless Fedora container, and verify the desktop launcher and packaged
   GTK tests. Smoke-test all four CLI commands on Fedora.
 - [ ] User review of the profile cards and simulated Dashboard states.
+
+## Editable profiles and manual charging simulation
+
+- [x] Add an isolated, persistent simulator library with a native editor,
+  profile selection, duplication, deletion, and restoration of built-in defaults.
+- [x] Add simulated Dashboard pause, resume, temporary full charging, return
+  conditions, and requested versus observed mode handling.
+- [x] Verify profile persistence, AC and target completion, missing capability,
+  mismatched readback, and manual recovery.
+- [x] Check Fedora hardware capabilities without writing settings. Update the
+  implementation plan and roadmap with authorization and recovery boundaries.
+- [ ] User review before any real charging or power-action backend is enabled.

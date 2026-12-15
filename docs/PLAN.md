@@ -44,8 +44,8 @@ refreshes, keep I/O off the GTK thread and clean up on shutdown. Deliver updates
 within two seconds of receipt under normal conditions. Use adaptive GNOME
 navigation and accessible controls, light and dark appearance, gettext-ready
 English strings and explicit loading, missing and error states. The pages are
-Dashboard, Battery Information, Hardware Compatibility and Settings. Settings
-covers session-only display and refresh preferences. Provide `guardian status`,
+Dashboard, Protection and Settings. Dashboard contains expandable battery
+measurements. Settings opens Hardware Diagnostics and holds session preferences. Provide `guardian status`,
 `guardian battery info`, `guardian diagnose` and `guardian charge status` in a
 headless CLI and launch the desktop with `guardian-gtk`.
 
@@ -91,22 +91,58 @@ authorization. Privileged host modification requires explicit authorization.
 
 - 0.1.0 delivers the read-only Fedora MVP.
 - 0.2.0 prepares native packaging, CI, identity and COPR distribution.
-- 0.3.0 targets persistent preferences and notifications.
-- 0.4.0 targets hardware-specific threshold management.
+- 0.3.0 targets the GTK redesign, preview profile editor, simulated manual
+  charging overrides, and persistent notification preferences.
+- 0.4.0 targets hardware-specific threshold and manual charging management.
 - 0.5.0 targets optional background monitoring and protections.
 - 1.0.0 targets a stable, validated Fedora product. Additional distributions follow separate validation.
 
-Future policies cover configurable minimum and maximum thresholds, a personal
-20% to 60% profile, configurable low-battery notifications, user confirmation
-before protective actions and a safe fallback when confirmation is absent.
-The ASUS hardware reports end-only support. A 20% hardware start limit cannot
-be guaranteed. Keep policy, capability checks, preferences, notification,
-confirmation, authorization, execution and verification independent. Design for
-suspend recovery and coordination with existing power services. Consider GSettings
-for desktop preferences, versioned user policy configuration and SQLite for
-history. Defer all protection actions, threshold or firmware writes, hibernation,
-swapfile, GRUB, resume changes, privileged services and additional distro
-implementation.
+## Protection profiles and charging overrides
+
+The current GTK milestone is simulation-only. Provide editable Desk, Balanced,
+Travel and Custom profiles, with local preview persistence, native editing
+dialogs and separate charging controls on the Dashboard. Editor settings cover
+notification enablement and threshold, a protective action, confirmation timeout
+and explicit timeout authorization. Selecting a profile changes the simulated
+notification policy and charge target without scheduling a power action.
+Duplicating a profile clears its timeout opt-in. The separately saved real
+low-battery notification setting is preserved.
+
+Keep four kinds of state independent.
+
+| State | Role |
+|---|---|
+| Saved profile and active selection | Durable user intent. Overrides never edit it. |
+| Temporary charging override | A session request that takes precedence for charging only. The profile still supplies the notification and protective policy. |
+| Observed hardware state | Fresh, source-attributed threshold and charging-behaviour readback. The app displays mismatches as unverified. |
+| Effective policy | The selected profile plus any valid override, filtered through capabilities and authorization. A requested charging mode is shown as effective only after matching readback. |
+
+Pause and resume are separate capabilities from a configurable end threshold.
+For a future authorized Fedora implementation, first probe the driver for
+`charge_behaviour` or another documented, verifiable inhibit interface. Require
+supported inhibit and auto modes before exposing pause/resume. Do not use
+forced discharge. A temporary 100% target requires separate end-threshold
+support and a verified restoration path. Use a narrowly scoped Polkit-backed
+mechanism only where needed. Re-read mode and relevant thresholds after each
+operation. Surface access denial, missing devices, competing values and
+mismatches. Never infer firmware enforcement from successful sysfs readback.
+
+On cancellation, AC loss, reaching full (if chosen), or expiry (if chosen),
+return to the currently selected profile. Pause also ends on AC loss. Simulation
+discards overrides when the window closes. Before enabling real overrides,
+define an ownership and recovery record for interrupted operations, with boot
+identity, any applicable deadline and the last verified state. After restart,
+resume or reboot, inspect actual state before offering reconciliation. Never
+replay an override or report that the profile was restored based solely on a
+saved record. A failed restoration remains visible and available for explicit
+retry. Do not keep retrying automatically after a mismatched readback.
+
+Later protective actions require separate authorization and an availability
+check at dispatch. Default to notification only and cancel on timeout. Honor
+automatic fallback only when explicitly enabled for an available action.
+Runtime compatibility, user-session background monitoring, and live testing
+require separate approval. Keep the existing restrictions on swap, GRUB, resume,
+firmware configuration and privileged or disruptive host changes.
 
 ## Milestones and acceptance
 

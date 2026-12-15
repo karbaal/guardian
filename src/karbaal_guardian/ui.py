@@ -11,9 +11,10 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, LowBatteryAlerts  # noqa: E402
+from .charging_controls import ChargingControls  # noqa: E402
 from .core import Battery, Report, Source  # noqa: E402
 from .dashboard import DASHBOARD_CSS, BatterySummary  # noqa: E402
 from .fedora import Fedora  # noqa: E402
@@ -22,6 +23,7 @@ from .live import LiveMonitor  # noqa: E402
 from .preferences import load_threshold, preference_path, save_threshold  # noqa: E402
 from .presentation import external, metric_rows, threshold_rows  # noqa: E402
 from .profiles import PROFILE_CSS, ProfilePicker  # noqa: E402
+from .protection import ChargingMode  # noqa: E402
 from .services import Monitor  # noqa: E402
 
 LOG = logging.getLogger(__name__)
@@ -114,8 +116,15 @@ class GuardianWindow(Adw.ApplicationWindow):
         )
         self.dashboard_protection.add(self.protection_link)
         self.pages["dashboard"].add(self.dashboard_protection)
-        self._update_protection_status()
         self._build_protection()
+        self._update_protection_status()
+        self.charging_controls = ChargingControls(
+            self.profile_picker.selected, simulation=self.simulation
+        )
+        self.pages["dashboard"].add(self.charging_controls)
+        self.simulation_refresh = 0
+        if self.simulation:
+            self.charging_controls.connect("mode-changed", self._schedule_simulation_refresh)
         self._build_settings()
         self.connect("close-request", self._close)
         if self.live is not None:
@@ -137,7 +146,12 @@ class GuardianWindow(Adw.ApplicationWindow):
             self._simulation_settings()
 
     def _build_protection(self) -> None:
-        self.profile_picker = ProfilePicker()
+        path = (
+            self.preference_file.with_name("simulation-profiles.json") if self.simulation else None
+        )
+        self.profile_picker = ProfilePicker(path)
+        if self.simulation:
+            self.threshold = self.profile_picker.selected.warning
         self.profile_picker.connect("profile-changed", self._preview_profile_changed)
         self.pages["protection"].add(self.profile_picker)
         self._notification_settings()
@@ -163,6 +177,7 @@ class GuardianWindow(Adw.ApplicationWindow):
 
     def _preview_profile_changed(self, _picker) -> None:
         if self.simulation:
+            self.charging_controls.set_profile(self.profile_picker.selected)
             self.setting_preview = True
             self.alert_threshold.set_value(self.profile_picker.selected.warning)
             self.setting_preview = False
@@ -181,6 +196,8 @@ class GuardianWindow(Adw.ApplicationWindow):
             status = _("Automatic updates paused")
         elif self.report is None or not self.report.batteries:
             status = _("Waiting for battery readings")
+        elif self.simulation and not self.profile_picker.selected.notifications:
+            status = _("Low-battery alerts off")
         else:
             status = _("Low-battery alerts at %(threshold)s%%") % {"threshold": self.threshold}
         self.protection_link.set_subtitle(status)
@@ -192,6 +209,7 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.alert_threshold.set_subtitle(_("Alerts are active while Guardian is open."))
         self.alert_threshold.set_snap_to_ticks(True)
         self.alert_threshold.set_value(self.threshold)
+        self.alert_threshold.set_visible(not self.simulation)
         self.alert_threshold.connect("notify::value", self._threshold_changed)
         group.add(self.alert_threshold)
         self.test_notification = Adw.ButtonRow(title=_("Test Notification"))
@@ -266,7 +284,27 @@ class GuardianWindow(Adw.ApplicationWindow):
             row.connect(f"notify::{prop}", self._manual_simulation_changed)
         self.simulated_preview.connect("notify::selected", self._apply_simulated_preview)
         group.add(manual)
+        capabilities = Adw.ExpanderRow(title=_("Simulated charging hardware"))
+        self.simulated_pause = Adw.SwitchRow(title=_("Supports pause and resume"), active=True)
+        self.simulated_pause.connect("notify::active", self._simulated_capabilities_changed)
+        capabilities.add_row(self.simulated_pause)
+        self.simulated_full = Adw.SwitchRow(title=_("Supports a 100% target"), active=True)
+        self.simulated_full.connect("notify::active", self._simulated_capabilities_changed)
+        capabilities.add_row(self.simulated_full)
+        fail_readback = Adw.ButtonRow(title=_("Fail Next Charging Readback"))
+        fail_readback.connect("activated", self._fail_simulated_readback)
+        capabilities.add_row(fail_readback)
+        group.add(capabilities)
         self.pages["settings"].add(group)
+
+    def _simulated_capabilities_changed(self, *_args) -> None:
+        self.charging_controls.allow_pause = self.simulated_pause.get_active()
+        self.charging_controls.allow_full = self.simulated_full.get_active()
+        self.charging_controls.update(self.report)
+
+    def _fail_simulated_readback(self, _row) -> None:
+        if self.charging_controls.charger is not None:
+            self.charging_controls.charger.fail_next = True
 
     def _manual_simulation_changed(self, *_args) -> None:
         if not self.setting_preview:
@@ -277,10 +315,11 @@ class GuardianWindow(Adw.ApplicationWindow):
         preview = DashboardPreview(self.simulated_preview.get_selected())
         if preview is DashboardPreview.MANUAL:
             return
-        profile = self.profile_picker.selected
+        observed = self.charging_controls.observed
+        maximum = observed.maximum if observed else self.profile_picker.selected.maximum
         percentage, state, ac = {
             DashboardPreview.CHARGING: (42, 1, True),
-            DashboardPreview.VERIFIED_LIMIT: (profile.maximum, 3, True),
+            DashboardPreview.VERIFIED_LIMIT: (maximum, 3, True),
             DashboardPreview.DISCHARGING: (60, 0, False),
             DashboardPreview.LOW: (max(6, min(self.threshold, 20)), 0, False),
             DashboardPreview.CRITICAL: (5, 0, False),
@@ -296,8 +335,25 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.setting_preview = False
         self._simulate()
 
+    def _schedule_simulation_refresh(self, _controls) -> None:
+        if not self.simulation_refresh:
+            self.simulation_refresh = GLib.idle_add(self._refresh_simulation)
+
+    def _refresh_simulation(self) -> bool:
+        self.simulation_refresh = 0
+        self._simulate()
+        return GLib.SOURCE_REMOVE
+
     def _simulate(self) -> None:
         state = self.simulated_states[self.simulated_state.get_selected()]
+        observed = self.charging_controls.observed
+        if (
+            observed is not None
+            and observed.mode is ChargingMode.PAUSED
+            and self.simulated_ac.get_active()
+            and state == "Charging"
+        ):
+            state = "Not charging"
         battery = Battery(
             _("Simulated battery"),
             {
@@ -338,6 +394,9 @@ class GuardianWindow(Adw.ApplicationWindow):
         )
 
     def _check_alerts(self, report: Report) -> None:
+        if self.simulation and not self.profile_picker.selected.notifications:
+            self.alert_policy.notified.clear()
+            return
         for name, remaining in self.alert_policy.update(report, self.threshold):
             self._send_notification(
                 f"low-battery-{name}",
@@ -355,6 +414,10 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.render(report)
 
     def _close(self, *args) -> bool:
+        self.charging_controls.close()
+        if self.simulation_refresh:
+            GLib.source_remove(self.simulation_refresh)
+            self.simulation_refresh = 0
         if self.live is not None:
             self.live.close()
         return False
@@ -364,8 +427,10 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.report = report
         batteries = report.batteries if report else {}
         dashboard = self.pages["dashboard"]
+        self.charging_controls.update(report)
         if self.summaries.keys() != batteries.keys():
             dashboard.remove(self.dashboard_protection)
+            dashboard.remove(self.charging_controls)
             for summary in self.summaries.values():
                 dashboard.remove(summary)
             self.summaries = {}
@@ -375,11 +440,14 @@ class GuardianWindow(Adw.ApplicationWindow):
                     summary.set_title(name)
                 dashboard.add(summary)
                 self.summaries[name] = summary
+            dashboard.add(self.charging_controls)
             dashboard.add(self.dashboard_protection)
+        observed = self.charging_controls.observed
         for name, sources in batteries.items():
             simulated_limit = (
-                self.profile_picker.selected.maximum
-                if self.simulation
+                observed.maximum
+                if observed is not None
+                and observed.mode is not ChargingMode.PAUSED
                 and Source.SIMULATED in sources
                 and report is not None
                 and report.external_power is True

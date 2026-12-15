@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a persistent simulator profile library, native profile editor, and
+  temporary charging overrides with simulated readback.
 - Preview four protection profiles and seven Dashboard battery states without
   applying hardware settings or scheduling a power action.
 - Redesign the desktop with Dashboard, Protection and Settings navigation,

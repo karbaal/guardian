@@ -38,6 +38,11 @@ def test_window_updates_and_exposes_pages(tmp_path):
             sleep(0.01)
         assert window.report is not None
         assert window.report.external_power is True
+        charging = window.charging_controls
+        assert charging.observed is None
+        assert not charging.pause.get_sensitive()
+        assert not charging.full.get_sensitive()
+        assert not charging.resume.get_sensitive()
         window.alert_threshold.set_value(28)
         from karbaal_guardian.preferences import load_threshold
 
@@ -187,6 +192,17 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             sleep(0.01)
         assert predicate()
 
+    def activate_response(widget, label):
+        if isinstance(widget, Gtk.Button) and widget.get_label() == label:
+            widget.emit("clicked")
+            return True
+        child = widget.get_first_child()
+        while child is not None:
+            if activate_response(child, label):
+                return True
+            child = child.get_next_sibling()
+        return False
+
     try:
         wait_for(lambda: window.get_mapped() and window.get_width() >= 600)
         summary = window.summaries["Simulated battery"]
@@ -228,7 +244,6 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         wait_for(lambda: window.diagnostics is None)
 
         picker = window.profile_picker
-        assert not picker.custom.get_visible()
         theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
         assert theme.has_icon("guardian-laptop-symbolic")
         assert theme.has_icon("guardian-travel-bag-symbolic")
@@ -237,10 +252,14 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             assert (picker.selected.maximum, window.threshold) == limits
             assert sum(item.get_active() for item in picker.cards) == 1
         picker.cards[3].set_active(True)
-        assert picker.custom.get_visible()
-        picker.maximum.set_value(72)
-        picker.warning.set_value(24)
-        assert picker.custom_label.get_label() == "72% max · 24% warning"
+        picker._edit(None)
+        editor = picker.editor
+        wait_for(lambda: editor.get_content().get_mapped())
+        editor.maximum.set_value(72)
+        editor.warning.set_value(24)
+        editor.save.emit("clicked")
+        wait_for(lambda: picker.editor is None)
+        assert picker.selected.maximum == 72
         assert window.threshold == 24
         assert not (tmp_path / "preferences.json").exists()
 
@@ -264,6 +283,83 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
                 window.simulated_ac.set_active(False)
                 assert summary.status.get_label() == "Not charging"
 
+        from karbaal_guardian.protection import ChargingMode, PowerAction, ReturnCondition
+
+        controls = window.charging_controls
+        window.simulated_preview.set_selected(DashboardPreview.CHARGING)
+        original = picker.selected
+        controls.pause.emit("clicked")
+        assert controls.observed.mode is ChargingMode.PAUSED
+        assert "paused" in controls.status.get_subtitle()
+        wait_for(lambda: summary.status.get_label() == "Not charging")
+        controls.resume.emit("clicked")
+        assert controls.observed.mode is ChargingMode.PROFILE
+        controls.full.emit("clicked")
+        full_confirmation = window.get_visible_dialog()
+        assert activate_response(full_confirmation, "Start Preview")
+        wait_for(lambda: window.get_visible_dialog() is None)
+        assert controls.observed.maximum == 100
+        assert picker.selected == original
+        window.simulated_charge.set_value(100)
+        assert controls.observed.maximum == 72
+
+        window.simulated_charge.set_value(42)
+        controls.start_full(ReturnCondition.TIMER, 1)
+        assert controls.timer
+        assert controls.observed.mode is ChargingMode.FULL
+        window._fail_simulated_readback(None)
+        window.simulated_ac.set_active(False)
+        assert controls.observed.mode is ChargingMode.FULL
+        assert controls.readback_failed
+        controls.resume.emit("clicked")
+        assert controls.observed.mode is ChargingMode.PROFILE
+        assert not controls.timer
+        window.simulated_ac.set_active(True)
+        window.simulated_pause.set_active(False)
+        assert not controls.pause.get_sensitive()
+        assert controls.full.get_sensitive()
+
+        picker._new(None)
+        editor = picker.editor
+        editor.name.set_text("Weekend")
+        editor.icon.set_selected(4)
+        editor.action.set_selected(1)
+        editor.fallback.set_active(True)
+        editor.timeout.set_value(45)
+        editor.save.emit("clicked")
+        wait_for(lambda: picker.editor is None)
+        assert picker.selected.name == "Weekend"
+        assert picker.selected.action is PowerAction.HIBERNATE
+        assert picker.selected.automatic_fallback
+        picker._edit(None)
+        picker.editor._duplicate(None)
+        wait_for(lambda: picker.editor is None)
+        assert picker.selected.name == "Copy of Weekend"
+        assert not picker.selected.automatic_fallback
+        duplicate_id = picker.selected.id
+        picker._edit(None)
+        editor = picker.editor
+        wait_for(lambda: editor.get_content().get_mapped())
+        editor._delete(None)
+        confirmation = editor.get_visible_dialog()
+        assert confirmation.get_heading() == "Delete this profile?"
+        assert activate_response(confirmation, "Delete")
+        wait_for(lambda: picker.editor is None)
+        assert duplicate_id not in {profile.id for profile in picker.library.profiles}
+        picker._restore(None)
+        restoration = window.get_visible_dialog()
+        assert activate_response(restoration, "Restore Defaults")
+        wait_for(lambda: window.get_visible_dialog() is None)
+        assert [profile.id for profile in picker.library.profiles[:4]] == [
+            "desk",
+            "balanced",
+            "travel",
+            "custom",
+        ]
+        assert picker.library.profiles[3].maximum == 60
+        assert picker.library.profiles[-1].name == "Weekend"
+        picker.cards[-1].set_active(True)
+
         window.simulated_preview.set_selected(DashboardPreview.UNAVAILABLE)
         assert window.dashboard_empty.get_visible()
         assert window.dashboard_message.get_label() == "Battery readings unavailable"
@@ -274,6 +370,8 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         narrow_window = GuardianWindow(app)
         narrow_window.set_default_size(360, 620)
         narrow_window.present()
+        assert narrow_window.profile_picker.selected.name == "Weekend"
+        assert narrow_window.charging_controls.observed.mode is ChargingMode.PROFILE
         wait_for(lambda: narrow_window.get_mapped() and narrow_window.bottom_switcher.get_reveal())
         assert 0 < narrow_window.get_width() <= 400
         narrow_window.protection_link.activate()

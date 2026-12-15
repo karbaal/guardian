@@ -21,3 +21,20 @@ Firmware enforcement remains unknown.
 
 - [Linux power supply class](https://docs.kernel.org/power/power_supply_class.html)
 - [UPower Device API](https://upower.freedesktop.org/docs/Device.html)
+
+## Manual charging controls
+
+A read-only check on Fedora 45 found no `charge_behaviour` or start-threshold
+attribute on the ASUS battery. The end threshold read 100%, and UPower
+reported disabled threshold activation and an end-only capability mask.
+Neither interface provided evidence of manual pause/resume on this system.
+
+The Linux ABI distinguishes normal threshold-controlled charging, inhibit
+while on AC, and forced discharge. UPower documents a toggle for its
+configured thresholds. These interfaces describe different capabilities.
+Guardian exposes pause, resume and temporary full charging in simulation.
+Live controls remain disabled until a supported write and readback path is
+validated and authorized.
+
+- [Linux power supply sysfs ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power)
+- [UPower Device API](https://upower.freedesktop.org/docs/Device.html)

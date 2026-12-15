@@ -32,9 +32,11 @@ threshold evidence, source availability, and expandable measurement sources.
 ## Protection preview
 
 **Protection** offers Desk (60% maximum, 20% warning), Balanced (80%, 20%),
-Travel (100%, 15%), and adjustable Custom profiles. Profile selections are
-temporary previews. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
-to see the Dashboard states, including simulated verification of a charge limit.
+Travel (100%, 15%), and Custom profiles. In the simulator you can edit and
+save profiles, create or duplicate them, and try temporary charging overrides
+from the Dashboard. The preview library is separate from the real notification
+preference. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
+to try these controls and the seven Dashboard states.
 
 ## Low-battery notifications
 
