@@ -14,6 +14,7 @@ dependencies = []
 
 [project.scripts]
 guardian = "karbaal_guardian.cli:main"
+guardian-gtk = "karbaal_guardian.ui:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.11", "mypy>=1.15", "setuptools>=77", "wheel"]

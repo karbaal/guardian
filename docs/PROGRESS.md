@@ -6,8 +6,8 @@
 - [x] Product and architecture documentation.
 - [x] Domain, Linux adapters, Fedora and UPower.
 - [x] Capability policy and ASUS regressions.
-- [ ] Shared live monitoring and headless CLI.
-- [ ] GTK application and live Fedora verification.
+- [x] Shared live monitoring and headless CLI.
+- [x] GTK application and live Fedora verification.
 - [ ] Desktop entry, icon and AppStream metadata.
 - [ ] Fedora RPM spec, RPM and SRPM builds.
 - [ ] Isolated RPM installation, upgrade and removal.
