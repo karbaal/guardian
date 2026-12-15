@@ -208,5 +208,16 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Distinguish denial, cancellation, missing agent and authorization
   service errors. Keep diagnostics separate from the charging controls and
   show the selected target beside the driver readback on both live pages.
+- [x] Pass 64 repository tests, six packaged GTK tests, Ruff and mypy. Verify
+  RPM release 11 from `3509a8f` through an isolated upgrade from release 10,
+  launcher and service checks, preference preservation and removal. Verify
+  the RPM and SRPM digests and run RPM lint with zero errors.
+- [x] Install the approved release 11 and relaunch from the installed desktop
+  entry. Verify an Apply click in the installed GTK application directs the
+  user to a local session and shows the selected 100% limit as unapplied at
+  the unchanged 60% driver readback. Confirm the technical error is available
+  in Hardware Diagnostics and the saved profiles match their pre-upgrade
+  checksums.
 - [ ] Verify the GNOME prompt and authenticated apply and restore round trip
-  from the installed application in an active local session.
+  from the installed application in an active local session. The available
+  GNOME session is remote and Polkit reports no authentication challenge there.
