@@ -98,4 +98,7 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Verify one warning per episode, explicit dismissals, snooze, AC
   cancellation, simulated countdown and explicit action without phrase entry.
 - [x] Verify the warning window is nonmodal on GNOME Wayland.
+- [x] Run all 31 tests on Fedora GNOME. Build release 6 from `bc89492`,
+  verify all five packaged GTK tests and the launcher in rootless Fedora,
+  and smoke-test all CLI commands.
 - [ ] Authorize and validate live power-action integration separately.
