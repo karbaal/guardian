@@ -13,6 +13,6 @@ mkdir -p "$output"/{SOURCES,SPECS}
 git archive --format=tar --prefix="$name-$version/" "$revision" |
     gzip -n > "$output/SOURCES/$name-$version.tar.gz"
 git show "$revision:packaging/fedora/$name.spec" > "$output/SPECS/$name.spec"
-grep -Eq "^Version:[[:space:]]+$version$" "$output/SPECS/$name.spec"
+test "$(awk '$1 == "Version:" { print $2 }' "$output/SPECS/$name.spec")" = "$version"
 rpmbuild -ba --define "_topdir $output" --define "guardian_release $release" \
     "$output/SPECS/$name.spec"
