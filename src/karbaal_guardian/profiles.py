@@ -191,7 +191,7 @@ class ProfilePicker(Adw.PreferencesGroup):
         button.insert_action_group("profile", actions)
         return button
 
-    def _update(self, library: ProfileLibrary, *, rebuild: bool = True) -> bool:
+    def _update(self, library: ProfileLibrary, *, rebuild: bool = True, focus: bool = True) -> bool:
         if self.check_change is not None and (message := self.check_change(library)):
             self._save_failed(message)
             return False
@@ -211,7 +211,7 @@ class ProfilePicker(Adw.PreferencesGroup):
         self.library = library
         if rebuild:
             self._build_cards()
-            if self.get_mapped():
+            if focus and self.get_mapped():
                 active_index = next(
                     index
                     for index, profile in enumerate(library.profiles)

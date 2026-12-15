@@ -174,10 +174,10 @@ class ChargeMechanism:
                 end = read_percent(raw)
                 mode, modes = parse_behaviour(device.read(BEHAVIOUR))
                 conflict = self.conflicts(supply.batteries[0].name)
-                result["limit"] = self._capability(device, END, raw is not None, end is not None)
-                result["pause"] = self._capability(
-                    device, BEHAVIOUR, mode is not None, {"auto", "inhibit-charge"} <= modes
-                )
+                result["limit"] = self._capability(device, END, end is not None)
+                result["pause"] = self._capability(device, BEHAVIOUR, mode is not None)
+                if mode is not None and not {"auto", "inhibit-charge"} <= modes:
+                    result["pause"] = Capability.UNSUPPORTED.value
                 if conflict:
                     result["limit"] = result["pause"] = Capability.CONFLICTING.value
                     result["message"] = conflict
@@ -188,7 +188,11 @@ class ChargeMechanism:
                 result["ac"] = supply.external_power is True
                 if lease:
                     observed = self._observe(device, lease.attribute)
-                    if lease.boot != self.boot or lease.recovery or observed != lease.requested:
+                    if (
+                        not self._same_device(device, lease)
+                        or lease.recovery
+                        or observed != lease.requested
+                    ):
                         result["override"] = "recovery"
                         if not result["message"]:
                             result["message"] = "Charging override requires reconciliation"
@@ -199,10 +203,17 @@ class ChargeMechanism:
         return result
 
     @staticmethod
-    def _capability(device: Device, attr: str, present: bool, valid: bool) -> str:
+    def _capability(device: Device, attr: str, valid: bool) -> str:
         if not device.writable(attr):
             return Capability.UNSUPPORTED.value
-        return (Capability.SUPPORTED if present and valid else Capability.UNKNOWN).value
+        return (Capability.SUPPORTED if valid else Capability.UNKNOWN).value
+
+    def _same_device(self, device: Device, lease: Lease) -> bool:
+        return (
+            device.path == lease.path
+            and self.boot == lease.boot
+            and (device.inode, device.mount) == (lease.inode, lease.mount)
+        )
 
     def _permit(self, device: Device) -> None:
         if self.invalid_state:
@@ -311,10 +322,7 @@ class ChargeMechanism:
             self._permit(device)
             if device.path != lease.path:
                 raise ChargeError("Original battery is unavailable")
-            if automatic and (
-                lease.boot != self.boot
-                or (device.inode, device.mount) != (lease.inode, lease.mount)
-            ):
+            if (automatic or lease.boot == self.boot) and not self._same_device(device, lease):
                 raise ChargeError("Battery identity changed during the override")
             observed = self._observe(device, lease.attribute)
             if observed != lease.before:
@@ -337,8 +345,7 @@ class ChargeMechanism:
                 raise ChargeError("Reboot interrupted the charging override")
             with self.device() as (device, supply):
                 if (
-                    device.path != lease.path
-                    or (device.inode, device.mount) != (lease.inode, lease.mount)
+                    not self._same_device(device, lease)
                     or self._observe(device, lease.attribute) != lease.requested
                 ):
                     raise ChargeError("Charging state changed during the override")

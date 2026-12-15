@@ -406,7 +406,7 @@ class GuardianWindow(Adw.ApplicationWindow):
                 self.profile_picker.library.save(
                     replace(profile, warning=self.threshold, automatic_fallback=False)
                 ),
-                rebuild=False,
+                focus=False,
             ):
                 return
             try:

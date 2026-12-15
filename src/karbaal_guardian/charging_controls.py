@@ -43,6 +43,7 @@ class ChargingControls(Adw.PreferencesGroup):
         self.live_error = ""
         self.live_busy = False
         self.live_reading = False
+        self.live_read_again = False
         self.closed = False
         self.charger = (
             SimulatedCharger(ChargingState.effective(profile, None)) if simulation else None
@@ -319,6 +320,10 @@ class ChargingControls(Adw.PreferencesGroup):
         self.live_reading = False
         if self.closed:
             return
+        if self.live_read_again:
+            self.live_read_again = False
+            self.refresh_live()
+            return
         if error is not None:
             self.live_status = {}
         else:
@@ -348,7 +353,10 @@ class ChargingControls(Adw.PreferencesGroup):
             self.live_error = str(error.message)
         self.live_status = {}
         self._refresh()
-        self.refresh_live()
+        if self.live_reading:
+            self.live_read_again = True
+        else:
+            self.refresh_live()
 
     def _refresh_live_ui(self) -> None:
         data = self.live_status
