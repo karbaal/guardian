@@ -111,3 +111,57 @@ def test_upower_unavailable():
             raise OSError
 
     assert UPower(Unavailable()).read().issue == "Service unavailable"
+
+
+def test_sysfs_fallback_uses_measured_units(tmp_path):
+    battery = tmp_path / "BAT0"
+    battery.mkdir()
+    for name, value in {
+        "type": "Battery",
+        "scope": "System",
+        "status": "Charging",
+        "capacity": "invalid",
+        "power_now": "-3000000",
+        "charge_full": "4200000",
+        "charge_full_design": "5000000",
+    }.items():
+        (battery / name).write_text(value)
+    ac = tmp_path / "AC"
+    ac.mkdir()
+    (ac / "type").write_text("Mains")
+    (ac / "online").write_text("0")
+    result = Sysfs(tmp_path).read()
+    assert result.external_power is False
+    values = measurements({Source.SYSFS: result.batteries[0]})
+    assert "percentage" not in values
+    assert values["power_W"] == (3, Source.SYSFS)
+    assert values["full_Ah"] == (4.2, Source.SYSFS)
+    assert values["health"] == (84, Source.CALCULATED)
+    assert values["state"] == ("Charging", Source.SYSFS)
+
+
+def test_upower_normalizes_signed_rate_and_omits_sentinels():
+    class Charging:
+        def devices(self):
+            return [
+                {
+                    "Type": 2,
+                    "NativePath": "BAT0",
+                    "PowerSupply": True,
+                    "IsPresent": True,
+                    "State": 1,
+                    "EnergyRate": -12.8,
+                    "ChargeCycles": -1,
+                    "ChargeEndThreshold": 2**32 - 1,
+                },
+                {
+                    "Type": 2,
+                    "NativePath": "invalid\nname",
+                    "PowerSupply": True,
+                    "IsPresent": True,
+                },
+            ]
+
+    (battery,) = UPower(Charging()).read().batteries
+    assert battery.measurements == {"state": "Charging", "power_W": 12.8}
+    assert battery.thresholds.end is None

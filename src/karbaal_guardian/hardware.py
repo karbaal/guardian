@@ -2,6 +2,7 @@
 """Read-only Linux power supply and UPower adapters."""
 
 import logging
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
@@ -104,6 +105,8 @@ class Sysfs:
                 raw = _integer(path / attribute)
             except (OSError, UnicodeError):
                 continue
+            if name == "power_W" and raw is not None:
+                raw = abs(raw)
             if (value := integer(raw, 100 if name == "percentage" else None)) is not None:
                 values[name] = value if scale == 1 else value / scale
         try:
@@ -213,7 +216,7 @@ class UPower:
     @staticmethod
     def _battery(properties: Mapping[str, object]) -> Battery | None:
         native = properties.get("NativePath")
-        if not isinstance(native, str) or not native or "/" in native or native in (".", ".."):
+        if not isinstance(native, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", native):
             return None
         values: dict[str, Value] = {}
         state = STATES.get(integer(properties.get("State")) or 0)
@@ -221,6 +224,8 @@ class UPower:
             values["state"] = state
         for key, name in UPOWER_VALUES.items():
             raw = properties.get(key)
+            if key == "EnergyRate" and isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                raw = abs(raw)
             value = (
                 integer(raw)
                 if key == "ChargeCycles"
