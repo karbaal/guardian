@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Selectable, in-memory previews for the Protection page."""
+"""Native editor for live and simulation protection profiles."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from gettext import gettext as _
 from pathlib import Path
@@ -55,21 +56,28 @@ def _threshold_text(maximum: int, warning: int) -> str:
 class ProfilePicker(Adw.PreferencesGroup):
     __gsignals__ = {"profile-changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
 
-    def __init__(self, path: Path | None) -> None:
+    def __init__(
+        self,
+        path: Path | None,
+        *,
+        simulation: bool = True,
+        defaults: ProfileLibrary | None = None,
+    ) -> None:
         super().__init__(
             title=_("Protection profiles"),
-            description=_("Saved profiles are for simulation only.")
-            if path
-            else _("Preview only. Open the simulator to edit profiles."),
+            description=_("Saved profiles are for simulation only.") if simulation else "",
         )
         self.path = path
-        self.library = ProfileLibrary()
+        self.library = defaults or ProfileLibrary()
+        self.defaults = defaults
+        self.simulation = simulation
+        self.check_change: Callable[[ProfileLibrary], str] | None = None
         self.editor: ProfileEditor | None = None
         self.cards: list[Gtk.CheckButton] = []
         self.editable = path is not None
         if path is not None:
             try:
-                self.library = load_profiles(path)
+                self.library = load_profiles(path, defaults=defaults)
             except (OSError, ValueError):
                 LOG.warning("preview_profiles_unreadable", exc_info=True)
                 self.editable = False
@@ -84,7 +92,7 @@ class ProfilePicker(Adw.PreferencesGroup):
         self.add(self.flow)
         self.message = Gtk.Label(wrap=True, xalign=0, css_classes=["error"])
         self.message.set_visible(path is not None and not self.editable)
-        self.message.set_label(_("Could not load preview profiles. The saved file was preserved."))
+        self.message.set_label(_("Could not load profiles. The saved file was preserved."))
         self.add(self.message)
         if self.editable:
             new_profile = Gtk.Button(label=_("New Profile"), valign=Gtk.Align.CENTER)
@@ -184,17 +192,20 @@ class ProfilePicker(Adw.PreferencesGroup):
         return button
 
     def _update(self, library: ProfileLibrary, *, rebuild: bool = True) -> bool:
+        if self.check_change is not None and (message := self.check_change(library)):
+            self._save_failed(message)
+            return False
         if self.path is not None:
             if not self.editable:
                 return False
             try:
-                save_profiles(self.path, library, expected=self.library)
+                save_profiles(self.path, library, expected=self.library, defaults=self.defaults)
             except ProfileConflict:
-                self._save_failed(_("Preview profiles changed elsewhere. Reopen this window."))
+                self._save_failed(_("Profiles changed elsewhere. Reopen this window."))
                 return False
             except OSError:
                 LOG.warning("preview_profiles_save_failed", exc_info=True)
-                self._save_failed(_("Could not save preview profiles. Try again."))
+                self._save_failed(_("Could not save profiles. Try again."))
                 return False
             self.message.set_visible(False)
         self.library = library
@@ -367,7 +378,9 @@ class ProfileEditor(Adw.Window):
         advanced_group = Adw.PreferencesGroup()
         advanced = Adw.ExpanderRow(
             title=_("Protective action"),
-            subtitle=_("Simulated actions and confirmation settings"),
+            subtitle=_("Simulated actions and confirmation settings")
+            if picker.simulation
+            else _("Real power actions require background monitoring and authorization."),
         )
         self.action = Adw.ComboRow(
             title=_("Action"),
@@ -389,6 +402,9 @@ class ProfileEditor(Adw.Window):
         self.action.connect("notify::selected", self._action_changed)
         self.acknowledgment.connect("notify::selected", self._action_changed)
         self.notify.connect("notify::active", self._action_changed)
+        if not picker.simulation:
+            self.warning.connect("notify::value", self._action_changed)
+            self.timeout.connect("notify::value", self._action_changed)
         self._set_action_sensitivity()
 
     @staticmethod
@@ -408,7 +424,7 @@ class ProfileEditor(Adw.Window):
         available = (
             self.notify.get_active()
             and self.action.get_selected() != 0
-            and mode is not AcknowledgmentMode.STANDARD
+            and (not self.picker.simulation or mode is not AcknowledgmentMode.STANDARD)
         )
         if not available:
             self.fallback.set_active(False)

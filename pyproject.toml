@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "karbaal-guardian"
 version = "0.1.0"
-description = "Read-only battery monitoring for Fedora"
+description = "Laptop battery monitoring and protection for Fedora"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"

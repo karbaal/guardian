@@ -1,6 +1,6 @@
 # Guardian
 
-Guardian is a Karbaal project for read-only battery monitoring on Fedora. See the
+Guardian monitors and protects laptop batteries on Fedora. See the
 [approved implementation plan](docs/PLAN.md) and [progress checklist](docs/PROGRESS.md)
 for the current status.
 
@@ -25,36 +25,44 @@ See the [hardware notes](docs/HARDWARE_SUPPORT.md) for source interpretation.
 ## Desktop
 
 **Dashboard** shows battery charge and state, compact health and power cards,
-profile status, and direct charging controls on supported previews. Expand **Battery Details** for capacity, energy, and
+profile status, and charging controls when the Fedora package and hardware support them. Expand **Battery Details** for capacity, energy, and
 cycle readings when available. Open **Settings → Hardware Diagnostics** for
 threshold evidence, source availability, and expandable measurement sources.
 
-## Protection preview
+## Protection
 
-**Protection** offers Desk (60% maximum, 20% warning), Balanced (80%, 20%),
-Travel (100%, 15%), and Custom profiles. In the simulator you can edit and
-save profiles from their three-dot menus, create new profiles with
-**New Profile**, and try temporary charging overrides from the Dashboard.
-Simulation controls appear under **Settings → Developer Mode**. The preview library is separate from the real notification
-preference. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
-to try these controls and the seven Dashboard states.
+Edit and select profiles in **Protection**. The first live profile inherits the
+existing notification threshold and acknowledgment preference. The selected
+profile and its limits are saved independently of simulation.
+
+Select **Dashboard → Charging controls → Apply Charge Limit** to write the
+profile’s limit through the Fedora package’s authorized charging service. A
+matching driver readback verifies the requested setting. Charging behavior and
+persistence depend on the driver and firmware. The Dashboard shows drift and
+offers reapplication after reboot, resume, or charger reconnection.
+
+Pause and Resume require a driver that supports both charging inhibit and
+automatic behavior. **Charge to 100%** requires a verified lower profile limit
+to restore. Unplugging or cancelling restores the prior setting, and every
+override has a three-hour maximum. The charging controls show when an
+interrupted override requires explicit recovery.
 
 ## Low-battery alerts
 
-Open **Protection → Low-battery notifications** to change the live warning
-threshold or acknowledgment mode. The simulator configures these per
-profile in the profile editor. The warning threshold defaults to 20%.
+Enable **Protection → Advanced settings → Background monitoring** to continue
+protection with the window closed or GNOME locked. It starts at graphical login
+when enabled. Desktop notification visibility follows GNOME settings.
 
-- **Standard** sends a native GNOME notification.
-- **Persistent**, the default, adds a warning window. Choose **Continue
-  Working** or **Snooze for 5 Minutes** to dismiss it.
-- **Strict** requires typing `CONTINUE` before either dismissal. A protective
-  action chosen explicitly in the simulator can proceed without the phrase.
+- **Standard** uses a desktop notification, with controls accessible from
+  Guardian when the warning is active.
+- **Persistent**, the default, adds a warning window when Guardian is open.
+- **Strict** requires typing `CONTINUE` before acknowledgment or snooze.
 
-Guardian shows one warning per low-battery episode while the app is open.
-External power cancels the warning and any countdown. Snoozing or continuing
-also cancels the countdown. The simulator previews actions such as hibernation
-and their optional countdowns. The live app presents alerts only.
+Profiles default to notification only. To allow an unattended action, select
+the desired action, set the timeout, and explicitly enable **Allow action after
+timeout** in that profile. Guardian rechecks battery, power, authorization, and
+inhibitors at dispatch. A blocked or authentication-required action is shown
+as unavailable for unattended dispatch. See [hibernation compatibility](docs/HARDWARE_SUPPORT.md#hibernation-on-fedora).
 
-See [Development](docs/DEVELOPMENT.md#battery-notification-simulation) to
-preview a warning.
+The [simulator](docs/DEVELOPMENT.md#battery-notification-simulation) uses a
+separate profile library and synthetic interfaces.

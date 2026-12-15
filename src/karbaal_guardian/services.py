@@ -22,15 +22,25 @@ class Monitor:
         issues = {}
         external = None
         external_source = None
+        reported_external = set()
         for source in (Source.UPOWER, Source.SYSFS, Source.UDEV):
             if (item := observations.get(source)) is None:
                 continue
             if item.issue:
                 issues[source] = item.issue
-            if external is None and item.external_power is not None:
-                external = item.external_power
-                external_source = source
+            if item.external_power is not None:
+                reported_external.add(item.external_power)
+                if external is None:
+                    external = item.external_power
+                    external_source = source
             for battery in item.batteries:
                 if source != Source.UDEV or battery.name in batteries:
                     batteries.setdefault(battery.name, {})[source] = battery
-        return Report(datetime.now(UTC), batteries, external, external_source, issues)
+        return Report(
+            datetime.now(UTC),
+            batteries,
+            external,
+            external_source,
+            issues,
+            external_conflicting=len(reported_external) > 1,
+        )

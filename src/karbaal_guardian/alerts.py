@@ -7,6 +7,8 @@ from .core import Report, measurements, number
 from .protection import AcknowledgmentMode, PowerAction
 
 DEFAULT_LOW_BATTERY_THRESHOLD = 20
+CONFIRMATION = "CONTINUE"
+SNOOZE_SECONDS = 300
 
 
 def _low_readings(report: Report, threshold: int) -> tuple[float | None, bool, bool]:
@@ -39,9 +41,11 @@ class WarningPolicy:
 
 
 class LowBatteryWarning:
-    """One foreground warning for the current low-battery episode."""
+    """One warning for the current low-battery episode."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, background: bool = False) -> None:
+        self.background = background
+        self.auto_canceled = False
         self.active = False
         self.relevant = False
         self.policy: WarningPolicy | None = None
@@ -62,7 +66,10 @@ class LowBatteryWarning:
             self.clear()
             return
         if policy != self.policy:
-            self.deadline = None
+            if self.background:
+                self.clear()
+            else:
+                self.deadline = None
         self.policy = policy
         self.percentage = percentage
         if percentage is not None or not uncertain:
@@ -72,20 +79,26 @@ class LowBatteryWarning:
             and report.external_power is False
             and percentage is not None
             and policy.action is not PowerAction.NOTIFY
+            and (not self.background or not uncertain)
         )
         if not self.can_act:
             self.deadline = None
-        if not self.active and percentage is not None:
+        new_episode = not self.active and percentage is not None
+        if new_episode:
             self.active = True
-            if (
-                self.can_act
-                and policy.automatic
-                and policy.acknowledgment is not AcknowledgmentMode.STANDARD
-            ):
-                self.deadline = now + policy.timeout
+        if (
+            self.deadline is None
+            and self.can_act
+            and policy.automatic
+            and (
+                (self.background and not self.auto_canceled and self.visible(now))
+                or (new_episode and policy.acknowledgment is not AcknowledgmentMode.STANDARD)
+            )
+        ):
+            self.deadline = now + policy.timeout
 
     def clear(self) -> None:
-        self.active = self.relevant = self.acknowledged = self.can_act = False
+        self.active = self.relevant = self.acknowledged = self.can_act = self.auto_canceled = False
         self.deadline = self.snoozed_until = self.percentage = None
 
     def visible(self, now: float) -> bool:

@@ -38,3 +38,31 @@ validated and authorized.
 
 - [Linux power supply sysfs ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power)
 - [UPower Device API](https://upower.freedesktop.org/docs/Device.html)
+
+
+## Hibernation on Fedora
+
+Kernel sleep state `disk` indicates a kernel interface. Usable hibernation
+also requires an eligible disk-backed swap target, room for the image, and an
+early boot resume path. RAM-backed zram can coexist with persistent swap.
+Its presence alone cannot store an image across power-off.
+
+For a swap partition, confirm stable device identification and that the
+initramfs can reach it. A swapfile requires the backing device and resume
+offset. On Btrfs, validate the swapfile’s extent restrictions and obtain the
+offset with Btrfs tooling. On UEFI systems, systemd can pass the location via
+`HibernateLocation` when the installed boot and resume stack supports it.
+Secure Boot and kernel lockdown can restrict hibernation. Check how a saved
+image is protected, including encrypted storage availability during early
+boot. Firmware, drivers, memory pressure, and inhibitors can still prevent a
+successful round trip.
+
+[Linux hibernation](https://docs.kernel.org/power/swsusp.html),
+[Fedora zram notes](https://fedoraproject.org/wiki/Changes/SwapOnZRAM),
+[Btrfs swapfile requirements](https://btrfs.readthedocs.io/en/latest/Swapfile.html),
+[systemd resume generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-hibernate-resume-generator.html),
+[logind authorization and inhibitors](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html).
+
+Keep host diagnostics private. An approved real hibernate-and-resume round
+trip is the acceptance test for a new hardware configuration. Obtain that
+approval immediately before running the test.

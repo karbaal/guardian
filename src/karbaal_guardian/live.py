@@ -16,8 +16,15 @@ LOG = logging.getLogger(__name__)
 
 
 class LiveMonitor:
-    def __init__(self, monitor: Monitor, update: Callable[[Report | None], None]) -> None:
+    def __init__(
+        self,
+        monitor: Monitor,
+        update: Callable[[Report | None], None],
+        *,
+        warning_interval: int | None = None,
+    ) -> None:
         self.monitor = monitor
+        self.warning_interval = warning_interval
         self.update = update
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="guardian")
         self.running = False
@@ -98,6 +105,8 @@ class LiveMonitor:
             self.refresh()
         elif not self.paused or self.warning_pending:
             interval = 15 if report is None or Source.UPOWER in report.issues else 60
+            if self.warning_pending and self.warning_interval is not None:
+                interval = min(interval, self.warning_interval)
             self.timer = GLib.timeout_add_seconds(interval, self._timeout)
         return False
 

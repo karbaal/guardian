@@ -1,5 +1,9 @@
 # Guardian approved implementation and distribution plan
 
+The read-only MVP and simulation milestones below are historical. The approved
+Fedora real-protection milestone is tracked in [Architecture](ARCHITECTURE.md)
+and [Progress](PROGRESS.md).
+
 Guardian is an independent Karbaal open-source desktop application. Initial
 development targets a read-only Fedora MVP on Fedora 45. The permanent project
 directory is `~/Projects/guardian`. Verify that the destination is empty before

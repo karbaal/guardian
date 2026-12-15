@@ -42,22 +42,48 @@ Snooze, or an explicitly selected simulated power action are the response paths.
 Other windows and system input stay available.
 [Wayland XDG activation](https://wayland.app/protocols/xdg-activation-v1)
 
-A countdown is available only in the simulator, only with a configured simulated
-action, a warning-window mode, confirmed unplugged telemetry, and explicit
-timeout opt-in. Loss of telemetry or a policy change cancels it. AC cancels
-the entire episode. Acknowledgment, snooze, or a simulated dispatch ends the
-countdown. The controller has no live power-action adapter.
+The simulator still owns a separate foreground countdown and uses separate
+profile storage and fake hardware. Real profiles use the same domain types
+and versioned storage with atomic, revision-checked writes. The first live
+profile inherits the prior warning preferences. Profile selection changes
+desired policy, while verified charge settings and transient overrides live
+at the charging boundary.
 
-The profile library and charging policy are platform-independent. The simulator
-saves its profile library and active selection in a versioned JSON file next to
-the regular preferences, with separate storage and atomic writes. An update
-checks the prior saved revision under a lock before replacing it. The native
-editor and Dashboard share the active preview profile.
+## Fedora charging service
 
-A session override changes only the requested charging mode. The simulated
-adapter independently reports observed mode and maximum charge, and the UI
-uses matching readback to show the effective charging mode. The Dashboard's
-verified-limit battery state additionally requires synthetic verification,
-connected simulated AC and an idle battery at the target. Closing the window
-drops the override. No charging adapter is instantiated for live controls in
-this milestone.
+The package installs a system-bus-activated service that exposes charge
+capabilities, explicit profile application, and bounded overrides. Polkit
+checks the caller’s unique system bus name for each new request. The service
+discovers a single internal battery, opens only allowlisted sysfs attributes
+within the kernel device tree, and verifies writes with readback. The Linux
+interface represents percentages. Hardware-specific ranges and rounding may
+remain unknown until the driver reports an observed value. UPower-managed
+thresholds and known competing charge services block writes. Firmware
+enforcement and the cause of later drift remain separate evidence.
+
+An override journal in a private systemd state directory records the original
+setting, requested change, device identity, owner, boot, and deadline before
+writing. Restore only the recorded setting while matching the current device
+and expected value. Unplug, completion, expiry, or an explicit cancel can end
+an override. A stopped service attempts restoration when ownership is still
+known. After reboot, or when state no longer matches, the user sees recovery
+status. Profile changes use an explicit subsequent application. No GNOME
+or power-action code runs inside this system service.
+
+## Fedora graphical-session monitoring
+
+An opt-in systemd user unit owns the live warning state, countdown, and
+dispatch. The desktop subscribes to status and submits episode-scoped responses
+over the session bus. The service combines UPower signals, kernel power-supply
+events, bounded fallback reads, and logind sleep events. Main-window closure
+and desktop locking leave the unit running. Graphical logout stops it. Lock
+screen notifications remain subject to shell preferences.
+
+Dispatch requires the selected policy, fresh unambiguous battery data,
+direct kernel confirmation that AC is disconnected, logind authorization, and
+no relevant blocking inhibitor. The service records its claim before handing
+off the exact action to logind with noninteractive flags. A restart, policy
+change, or suspend interrupts an old countdown. Traceable errors and capability
+reasons return through the session API. A future GNOME integration can replace
+the presentation or scheduling layer independently of the pure policy and
+Fedora charging mechanism.

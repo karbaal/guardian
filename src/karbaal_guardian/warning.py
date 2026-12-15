@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Foreground warning presentation, with power actions supplied by simulation."""
+"""Native presentation for foreground, simulated, and service-owned warnings."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -9,7 +9,7 @@ from time import monotonic
 
 from gi.repository import Adw, GLib, Gtk
 
-from .alerts import LowBatteryWarning, WarningPolicy
+from .alerts import CONFIRMATION, SNOOZE_SECONDS, LowBatteryWarning, WarningPolicy
 from .core import Report
 from .protection import AcknowledgmentMode, PowerAction
 
@@ -29,8 +29,6 @@ ACTION_BUTTONS = {
     PowerAction.SUSPEND: _("Suspend Now"),
     PowerAction.SHUTDOWN: _("Shut Down Now"),
 }
-CONFIRMATION = "CONTINUE"
-SNOOZE_SECONDS = 300
 
 
 class WarningWindow(Adw.Window):
@@ -132,7 +130,8 @@ class WarningWindow(Adw.Window):
                 "action": action,
                 "seconds": max(0, ceil(state.deadline - monotonic())),
             }
-        self.action.set_subtitle(action)
+        detail = self.owner.detail
+        self.action.set_subtitle(f"{action} · {detail}" if detail else action)
         self.phrase.set_visible(policy.acknowledgment is AcknowledgmentMode.STRICT)
         self._set_dismissal_sensitivity()
         self.execute.set_visible(policy.action in ACTION_BUTTONS)
@@ -162,6 +161,57 @@ class WarningController:
         self.announced = False
         self.notification_visible = False
         self.timer = 0
+        self.remote: Callable[[str, str, str], None] | None = None
+        self.episode = ""
+        self.detail = ""
+
+    def update_background(self, status: dict, respond, *, present: bool = False) -> None:
+        episode = status.get("episode", "")
+        if self.remote is None:
+            self.clear()
+        if episode != self.episode:
+            self._close_window()
+        self.remote = respond
+        self.episode = episode
+        self.detail = status.get("message", "")
+        if not status.get("visible"):
+            self._close_window()
+            self._stop_timer()
+            return
+        self.policy = WarningPolicy(
+            status["profile"],
+            status["threshold"],
+            AcknowledgmentMode(status["acknowledgment"]),
+            PowerAction(status["action"]),
+        )
+        self.state.percentage = status["percent"] if status["percent"] >= 0 else None
+        self.state.deadline = status["deadline"] if status["deadline"] >= 0 else None
+        self.state.can_act = status["can_act"]
+        if self.window is None and (
+            present or self.policy.acknowledgment is not AcknowledgmentMode.STANDARD
+        ):
+            self.window = WarningWindow(self)
+            self.window.present()
+        elif self.window is not None:
+            self.window.refresh()
+        if self.window is not None and self.state.deadline is not None and not self.timer:
+            self.timer = GLib.timeout_add_seconds(1, self._tick)
+        elif self.state.deadline is None:
+            self._stop_timer()
+
+    def leave_background(self) -> None:
+        if self.remote is not None:
+            self.remote = None
+            self.episode = ""
+            self.detail = ""
+            self.clear()
+
+    def _respond(self, action: str) -> bool:
+        if self.remote is None:
+            return False
+        phrase = self.window.phrase.get_text() if self.window is not None else ""
+        self.remote(self.episode, action, phrase)
+        return True
 
     def update(self, report: Report | None, policy: WarningPolicy, *, enabled: bool = True) -> None:
         if not enabled:
@@ -213,8 +263,13 @@ class WarningController:
 
     def _tick(self) -> bool:
         self.timer = 0
-        self.execute(automatic=True)
-        self._sync()
+        if self.remote is not None:
+            if self.window is not None:
+                self.window.refresh()
+                self.timer = GLib.timeout_add_seconds(1, self._tick)
+        else:
+            self.execute(automatic=True)
+            self._sync()
         return GLib.SOURCE_REMOVE
 
     def _stop_timer(self) -> None:
@@ -245,20 +300,28 @@ class WarningController:
             self.window.present()
 
     def acknowledge(self) -> None:
+        if self._respond("acknowledge"):
+            return
         self.state.acknowledge()
         self._withdraw()
         self._sync()
 
     def snooze(self) -> None:
+        if self._respond("snooze"):
+            return
         self.state.snooze(monotonic(), SNOOZE_SECONDS)
         self._withdraw()
         self._sync()
 
     def cancel_countdown(self) -> None:
+        if self._respond("cancel"):
+            return
         self.state.deadline = None
         self._sync()
 
     def execute(self, *, automatic: bool) -> None:
+        if not automatic and self._respond("execute"):
+            return
         if self.simulate_action and self.state.take_action(monotonic(), automatic=automatic):
             self.simulate_action(self.policy.action, automatic)
             self._withdraw()

@@ -59,6 +59,7 @@ class Report:
     external_power: bool | None
     external_power_source: Source | None
     issues: Mapping[Source, str]
+    external_conflicting: bool = False
 
 
 def number(value: object, maximum: float | None = None) -> float | None:

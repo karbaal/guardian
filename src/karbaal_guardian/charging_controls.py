@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Native Dashboard controls backed exclusively by simulated readback."""
+"""Native Dashboard controls backed by the selected charging interface."""
 
+from collections.abc import Callable
 from gettext import gettext as _
 from time import monotonic
 
 from gi.repository import Adw, GLib, GObject, Gtk
 
-from .core import Report, measurements, number
+from .core import Capability, Report, measurements, number
 from .protection import ChargingMode, ChargingOverride, ChargingState, Profile, ReturnCondition
 
 
@@ -32,9 +33,17 @@ class ChargingControls(Adw.PreferencesGroup):
         ReturnCondition.UNPLUG: _("On unplug"),
     }
 
-    def __init__(self, profile: Profile, *, simulation: bool) -> None:
+    def __init__(
+        self, profile: Profile, *, simulation: bool, live_call: Callable | None = None
+    ) -> None:
         super().__init__(title=_("Charging controls"))
         self.profile = profile
+        self.live_call = live_call
+        self.live_status: dict = {}
+        self.live_error = ""
+        self.live_busy = False
+        self.live_reading = False
+        self.closed = False
         self.charger = (
             SimulatedCharger(ChargingState.effective(profile, None)) if simulation else None
         )
@@ -62,6 +71,10 @@ class ChargingControls(Adw.PreferencesGroup):
         self.full.set_tooltip_text(_("Temporarily charge to 100%"))
         self.full.connect("clicked", self._full_dialog)
         self.status.add_suffix(self.full)
+        self.apply = Gtk.Button(label=_("Apply Charge Limit"), valign=Gtk.Align.CENTER)
+        self.apply.set_visible(not simulation)
+        self.apply.connect("clicked", self._apply_live)
+        self.status.add_suffix(self.apply)
         status_group.add(self.status)
         self.message = Adw.ActionRow(use_markup=False)
         status_group.add(self.message)
@@ -78,11 +91,12 @@ class ChargingControls(Adw.PreferencesGroup):
         if self.charger is not None:
             if ChargingState.effective(profile, self.override) != self.observed:
                 self._apply(self.override)
-            else:
-                self._refresh()
+        self._refresh()
 
     def update(self, report: Report | None) -> None:
         self.report = report
+        if self.live_call is not None:
+            self.refresh_live()
         self._expire()
         self._refresh()
 
@@ -93,6 +107,10 @@ class ChargingControls(Adw.PreferencesGroup):
         return number(measurements(battery).get("percentage", (None,))[0], 100)
 
     def _refresh(self) -> None:
+        if self.live_call is not None:
+            self._refresh_live_ui()
+            return
+        self.apply.set_sensitive(False)
         observed = self.observed
         eligible = (
             observed is not None
@@ -185,11 +203,20 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _pause(self, _row) -> None:
         if self.pause.get_sensitive():
-            self._apply(ChargingOverride(ChargingMode.PAUSED))
+            if self.live_call is not None:
+                self._live_operation(
+                    "StartOverride",
+                    GLib.Variant("(susu)", ("paused", self.profile.maximum, "unplug", 10800)),
+                )
+            else:
+                self._apply(ChargingOverride(ChargingMode.PAUSED))
 
     def _resume(self, _row) -> None:
         if self.resume.get_sensitive():
-            self._apply(None)
+            if self.live_call is not None:
+                self._live_operation("Restore", None)
+            else:
+                self._apply(None)
 
     def _full_dialog(self, _row) -> None:
         if not self.full.get_sensitive():
@@ -199,6 +226,11 @@ class ChargingControls(Adw.PreferencesGroup):
             body=_(
                 "Unplugging requests a return to the profile. Closing the simulator "
                 "clears the override."
+            )
+            if self.charger is not None
+            else _(
+                "Guardian restores the verified profile limit when unplugged, at the selected "
+                "condition, or within three hours. Starting requires authorization."
             ),
         )
         group = Adw.PreferencesGroup()
@@ -217,7 +249,7 @@ class ChargingControls(Adw.PreferencesGroup):
         group.add(duration)
         dialog.set_extra_child(group)
         dialog.add_response("cancel", _("Cancel"))
-        dialog.add_response("start", _("Start Preview"))
+        dialog.add_response("start", _("Start Preview") if self.charger else _("Start Override"))
         dialog.set_close_response("cancel")
         dialog.set_response_appearance("start", Adw.ResponseAppearance.SUGGESTED)
         dialog.connect(
@@ -231,6 +263,15 @@ class ChargingControls(Adw.PreferencesGroup):
     def start_full(self, condition: ReturnCondition, minutes: int) -> None:
         if self.full.get_sensitive():
             if condition is ReturnCondition.FULL and self._percentage() == 100:
+                return
+            if self.live_call is not None:
+                seconds = 60 * minutes if condition is ReturnCondition.TIMER else 10800
+                self._live_operation(
+                    "StartOverride",
+                    GLib.Variant(
+                        "(susu)", ("full", self.profile.maximum, condition.value, seconds)
+                    ),
+                )
                 return
             deadline = monotonic() + 60 * minutes if condition is ReturnCondition.TIMER else None
             self._apply(ChargingOverride(ChargingMode.FULL, condition, deadline))
@@ -253,12 +294,112 @@ class ChargingControls(Adw.PreferencesGroup):
         return GLib.SOURCE_REMOVE
 
     def _sync_timer(self) -> None:
-        self.close()
+        self._stop_timer()
         if self.override and self.override.deadline is not None and not self.auto_return_failed:
             delay = max(1, round(self.override.deadline - monotonic()))
             self.timer = GLib.timeout_add_seconds(delay, self._tick)
 
     def close(self) -> None:
+        self.closed = True
+        self._stop_timer()
+
+    def _stop_timer(self) -> None:
         if self.timer:
             GLib.source_remove(self.timer)
             self.timer = 0
+
+    def refresh_live(self) -> bool:
+        self._stop_timer()
+        if self.live_call is not None and not self.closed and not self.live_reading:
+            self.live_reading = True
+            self.live_call("GetStatus", None, self._live_readback)
+        return GLib.SOURCE_REMOVE
+
+    def _live_readback(self, response, error) -> None:
+        self.live_reading = False
+        if self.closed:
+            return
+        if error is not None:
+            self.live_status = {}
+        else:
+            self.live_status = response[0]
+        self._refresh()
+        if self.live_status.get("override") or self.live_busy:
+            self._stop_timer()
+            self.timer = GLib.timeout_add_seconds(5, self.refresh_live)
+
+    def _apply_live(self, _button) -> None:
+        if self.apply.get_sensitive():
+            self._live_operation("Apply", GLib.Variant("(u)", (self.profile.maximum,)))
+
+    def _live_operation(self, method: str, argument) -> None:
+        if self.live_call is None or self.live_busy:
+            return
+        self.live_busy = True
+        self.live_error = ""
+        self._refresh()
+        self.live_call(method, argument, self._live_complete)
+
+    def _live_complete(self, _response, error) -> None:
+        self.live_busy = False
+        if self.closed:
+            return
+        if error is not None:
+            self.live_error = str(error.message)
+        self.live_status = {}
+        self._refresh()
+        self.refresh_live()
+
+    def _refresh_live_ui(self) -> None:
+        data = self.live_status
+        supported = data.get("limit") == Capability.SUPPORTED
+        pause = data.get("pause") == Capability.SUPPORTED
+        end = data.get("end", -1)
+        override = data.get("override", "")
+        owned = data.get("can_restore", False)
+        eligible = not self.live_busy and data.get("ac", False) and not override
+        self.apply.set_sensitive(
+            supported
+            and not self.live_busy
+            and (not override or (override == "recovery" and owned))
+        )
+        self.apply.set_label(
+            _("Reapply Charge Limit")
+            if end >= 0 and end != self.profile.maximum
+            else _("Apply Charge Limit")
+        )
+        self.pause.set_sensitive(eligible and pause and data.get("mode") == "auto")
+        self.resume.set_sensitive(not self.live_busy and owned)
+        self.resume.set_label(_("Cancel Override") if override == "full" else _("Resume Charging"))
+        self.full.set_sensitive(
+            eligible
+            and supported
+            and end == self.profile.maximum
+            and end < 100
+            and data.get("mode") in ("", "auto")
+        )
+        if end >= 0:
+            status = _("Profile target %(requested)s%% · Driver reports %(observed)s%%") % {
+                "requested": self.profile.maximum,
+                "observed": end,
+            }
+        else:
+            status = _("Driver-reported end limit unavailable")
+        if override in ("full", "paused"):
+            status = (
+                (_("Temporary 100% limit") if override == "full" else _("Charging paused"))
+                + " · "
+                + status
+            )
+        details = self.live_error or data.get("message", "") or data.get("range", "")
+        if self.live_busy:
+            details = _("Waiting for charging authorization and readback…")
+        elif not data:
+            details = details or _("The installed charging service is unavailable.")
+        elif not pause:
+            details += (" " if details else "") + _(
+                "Pause and Resume are unavailable on this battery."
+            )
+        self.status.set_subtitle(status)
+        self.message.set_title(details)
+        self.message.set_visible(bool(details))

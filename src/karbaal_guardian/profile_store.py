@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Separate versioned storage for simulation profiles."""
+"""Versioned storage shared by independent live and simulation profile libraries."""
 
 import fcntl
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
-from .preferences import write_json
+from .preferences import load_acknowledgment, load_threshold, write_json
 from .protection import PROFILE_ICONS, AcknowledgmentMode, PowerAction, Profile, ProfileLibrary
 
 
@@ -52,11 +52,22 @@ def _profile(raw: dict) -> Profile:
     )
 
 
-def load_profiles(path: Path) -> ProfileLibrary:
+def live_defaults(preferences: Path) -> ProfileLibrary:
+    defaults = ProfileLibrary()
+    return defaults.save(
+        replace(
+            defaults.active,
+            warning=load_threshold(preferences),
+            acknowledgment=load_acknowledgment(preferences),
+        )
+    )
+
+
+def load_profiles(path: Path, *, defaults: ProfileLibrary | None = None) -> ProfileLibrary:
     try:
         stored = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return ProfileLibrary()
+        return defaults or ProfileLibrary()
     try:
         if stored["version"] != 1:
             raise ValueError("Unsupported profile format")
@@ -70,15 +81,21 @@ def load_profiles(path: Path) -> ProfileLibrary:
 
 
 class ProfileConflict(OSError):
-    """The preview library changed in another process."""
+    """The profile library changed in another process."""
 
 
-def save_profiles(path: Path, library: ProfileLibrary, *, expected: ProfileLibrary) -> None:
+def save_profiles(
+    path: Path,
+    library: ProfileLibrary,
+    *,
+    expected: ProfileLibrary,
+    defaults: ProfileLibrary | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_suffix(".lock").open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            current = load_profiles(path)
+            current = load_profiles(path, defaults=defaults)
         except ValueError as error:
             raise ProfileConflict from error
         if current != expected:
@@ -90,4 +107,5 @@ def save_profiles(path: Path, library: ProfileLibrary, *, expected: ProfileLibra
                 "active": library.active_id,
                 "profiles": [asdict(profile) for profile in library.profiles],
             },
+            durable=True,
         )

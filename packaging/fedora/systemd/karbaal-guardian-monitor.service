@@ -1,0 +1,15 @@
+[Unit]
+Description=Guardian background battery protection
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.karbaal.Guardian.Monitor
+ExecStart=/usr/bin/python3 -I -m karbaal_guardian.background
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=graphical-session.target

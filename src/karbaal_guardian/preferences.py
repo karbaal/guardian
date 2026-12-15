@@ -60,7 +60,7 @@ def save_threshold(path: Path, value: int) -> None:
     write_json(path, {**_settings(path), "low_battery_threshold": value})
 
 
-def write_json(path: Path, payload: dict) -> None:
+def write_json(path: Path, payload: dict, *, durable: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary = Path(handle.name)
@@ -68,6 +68,15 @@ def write_json(path: Path, payload: dict) -> None:
         with handle:
             json.dump(payload, handle)
             handle.write("\n")
+            if durable:
+                handle.flush()
+                os.fsync(handle.fileno())
         temporary.replace(path)
+        if durable:
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         temporary.unlink(missing_ok=True)

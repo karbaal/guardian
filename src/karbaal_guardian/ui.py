@@ -2,6 +2,7 @@
 """Native Libadwaita desktop application."""
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from enum import IntEnum
 from gettext import gettext as _
@@ -14,12 +15,14 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, WarningPolicy  # noqa: E402
+from .charge_bus import call_charge  # noqa: E402
 from .charging_controls import ChargingControls  # noqa: E402
 from .core import Battery, Report, Source  # noqa: E402
 from .dashboard import DASHBOARD_CSS, BatterySummary  # noqa: E402
 from .fedora import Fedora  # noqa: E402
 from .identity import APPLICATION_ID  # noqa: E402
 from .live import LiveMonitor  # noqa: E402
+from .monitor_client import MonitorClient  # noqa: E402
 from .preferences import (  # noqa: E402
     load_acknowledgment,
     load_threshold,
@@ -28,8 +31,9 @@ from .preferences import (  # noqa: E402
     save_threshold,
 )
 from .presentation import external, metric_rows, threshold_rows  # noqa: E402
+from .profile_store import live_defaults  # noqa: E402
 from .profiles import PROFILE_CSS, ProfilePicker  # noqa: E402
-from .protection import ChargingMode, PowerAction  # noqa: E402
+from .protection import ChargingMode, PowerAction, ProfileLibrary  # noqa: E402
 from .services import Monitor  # noqa: E402
 from .warning import ACKNOWLEDGMENTS, ACTION_LABELS, WarningController  # noqa: E402
 
@@ -53,6 +57,11 @@ class GuardianWindow(Adw.ApplicationWindow):
             application=application, title=_("Guardian"), default_width=760, default_height=660
         )
         self.simulation = application.simulation
+        self.host_integrations = application.host_integrations
+        self.setting_preview = False
+        self.background: MonitorClient | None = None
+        self.syncing_background = False
+        self.present_background_warning = application.present_background_warning
         self.preference_file = application.preference_file
         self.threshold = (
             DEFAULT_LOW_BATTERY_THRESHOLD
@@ -129,6 +138,11 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.protection_icon = Gtk.Image.new_from_icon_name("security-high-symbolic")
         self.protection_icon.set_pixel_size(26)
         self.protection_link.add_prefix(self.protection_icon)
+        self.warning_link = Gtk.Button(
+            label=_("View Warning"), valign=Gtk.Align.CENTER, visible=False
+        )
+        self.warning_link.connect("clicked", application._show_warning)
+        self.protection_link.add_suffix(self.warning_link)
         self.protection_link.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
         self.protection_link.connect(
             "activated", lambda *_: self.stack.set_visible_child_name("protection")
@@ -138,13 +152,19 @@ class GuardianWindow(Adw.ApplicationWindow):
         self._build_protection()
         self._update_protection_status()
         self.charging_controls = ChargingControls(
-            self.profile_picker.selected, simulation=self.simulation
+            self.profile_picker.selected,
+            simulation=self.simulation,
+            live_call=call_charge if self.host_integrations else None,
         )
+        self.profile_picker.check_change = self._check_profile_change
         self.pages["dashboard"].add(self.charging_controls)
         self.simulation_refresh = 0
         if self.simulation:
             self.charging_controls.connect("mode-changed", self._schedule_simulation_refresh)
         self._build_settings()
+        if self.host_integrations:
+            self.background = MonitorClient(self._background_changed)
+            self._background_changed()
         self.connect("close-request", self._close)
         if self.live is not None:
             self.live.start()
@@ -168,45 +188,114 @@ class GuardianWindow(Adw.ApplicationWindow):
             self._simulation_settings()
 
     def _build_protection(self) -> None:
-        path = (
-            self.preference_file.with_name("simulation-profiles.json") if self.simulation else None
+        path = self.preference_file.with_name(
+            "simulation-profiles.json" if self.simulation else "profiles.json"
         )
-        self.profile_picker = ProfilePicker(path)
-        if self.simulation:
-            self.threshold = self.profile_picker.selected.warning
+        self.profile_picker = ProfilePicker(
+            path,
+            simulation=self.simulation,
+            defaults=ProfileLibrary() if self.simulation else live_defaults(self.preference_file),
+        )
+        self.threshold = self.profile_picker.selected.warning
+        if self.acknowledgment is not None:
+            self.acknowledgment = self.profile_picker.selected.acknowledgment
         self.profile_picker.connect("profile-changed", self._preview_profile_changed)
         self.pages["protection"].add(self.profile_picker)
         self._notification_settings()
         group = Adw.PreferencesGroup()
         advanced = Adw.ExpanderRow(title=_("Advanced settings"))
-        advanced.add_row(
-            Adw.SwitchRow(title=_("Limit charging"), subtitle=_("Unavailable"), sensitive=False)
+        self.background_switch = Adw.SwitchRow(
+            title=_("Background monitoring"),
+            subtitle=_("Alerts run while Guardian is open"),
+            sensitive=self.host_integrations,
         )
-        advanced.add_row(
-            Adw.ActionRow(
-                title=_("Automatic power action"), subtitle=_("Unavailable"), sensitive=False
-            )
-        )
-        advanced.add_row(
-            Adw.SwitchRow(
-                title=_("Background monitoring"),
-                subtitle=_("Alerts run while Guardian is open"),
-                sensitive=False,
-            )
-        )
+        self.background_switch.connect("notify::active", self._toggle_background)
+        advanced.add_row(self.background_switch)
+        self.action_status = Adw.ActionRow(title=_("Protective action"), use_markup=False)
+        self.action_status.set_visible(not self.simulation)
+        advanced.add_row(self.action_status)
         group.add(advanced)
         self.pages["protection"].add(group)
 
+    def _toggle_background(self, row, _) -> None:
+        if self.background is not None and not self.syncing_background:
+            self.background.set_enabled(row.get_active())
+            self._background_changed()
+
+    def _background_changed(self) -> None:
+        if self.background is None:
+            return
+        service = self.background
+        self.syncing_background = True
+        self.background_switch.set_active(service.enabled)
+        self.background_switch.set_sensitive(service.systemctl is None)
+        self.syncing_background = False
+        self.background_switch.set_subtitle(service.error or self._background_status())
+        self.warning_link.set_visible(bool(service.owner and service.status.get("visible")))
+        if service.owner:
+            self.warning.update_background(
+                service.status,
+                service.respond,
+                present=self.present_background_warning,
+            )
+            if service.status:
+                self.present_background_warning = False
+        else:
+            self.warning.leave_background()
+            if self.report is not None and not service.enabled:
+                self._check_alerts(self.report)
+        self._update_protection_status()
+
+    def _background_status(self) -> str:
+        service = self.background
+        if service is None:
+            return _("Alerts run while Guardian is open")
+        if not service.owner:
+            return (
+                _("Background monitor unavailable")
+                if service.enabled
+                else _("Background monitoring off")
+            )
+        states = {
+            "active": _("Background monitor running"),
+            "waiting": _("Background monitor waiting for readings"),
+            "sleeping": _("Background monitor paused for sleep"),
+            "configuration-error": _("Background profile could not be loaded"),
+        }
+        return states.get(service.status.get("monitor", ""), _("Connecting to background monitor"))
+
+    def _check_profile_change(self, library: ProfileLibrary) -> str:
+        current = self.profile_picker.selected
+        if (
+            not self.simulation
+            and (
+                self.charging_controls.live_status.get("override")
+                or self.charging_controls.live_busy
+            )
+            and (library.active.id, library.active.maximum) != (current.id, current.maximum)
+        ):
+            return _("Restore the charging override before changing the active charge limit.")
+        return ""
+
     def _preview_profile_changed(self, _picker) -> None:
+        profile = self.profile_picker.selected
+        self.charging_controls.set_profile(profile)
+        self.setting_preview = True
+        self.alert_threshold.set_value(profile.warning)
+        if self.acknowledgment is not None:
+            self.acknowledgment = profile.acknowledgment
+            self.acknowledgment_row.set_selected(
+                list(ACKNOWLEDGMENTS).index(profile.acknowledgment)
+            )
+        self.setting_preview = False
         if self.simulation:
-            self.charging_controls.set_profile(self.profile_picker.selected)
-            self.setting_preview = True
-            self.alert_threshold.set_value(self.profile_picker.selected.warning)
-            self.setting_preview = False
             if self.simulated_preview.get_selected() == DashboardPreview.VERIFIED_LIMIT:
                 self._apply_simulated_preview()
             else:
                 self._simulate()
+        else:
+            self._check_alerts(self.report)
+            self._update_protection_status()
 
     def _pause_updates(self, row, _) -> None:
         if self.live is not None:
@@ -214,20 +303,31 @@ class GuardianWindow(Adw.ApplicationWindow):
             self._update_protection_status()
 
     def _update_protection_status(self) -> None:
-        if self.simulation:
-            profile = self.profile_picker.selected
-            self.protection_link.set_title(_(profile.name))
-            self.protection_icon.set_from_icon_name(profile.icon)
+        profile = self.profile_picker.selected
+        self.protection_link.set_title(_(profile.name))
+        self.protection_icon.set_from_icon_name(profile.icon)
         if self.live is not None and self.live.paused:
             status = _("Automatic updates paused")
         elif self.report is None or not self.report.batteries:
             status = _("Waiting for battery readings")
-        elif self.simulation and not self.profile_picker.selected.notifications:
+        elif not profile.notifications:
             status = _("Low-battery alerts off")
         else:
             status = _("Low-battery alerts at %(threshold)s%%") % {"threshold": self.threshold}
         if self.simulation:
             status = _("Active simulated profile · %(status)s") % {"status": status}
+        if self.background is not None:
+            status = f"{status} · {self._background_status()}"
+            availability = self.background.status.get("message")
+            if profile.action is PowerAction.NOTIFY:
+                action_status = ACTION_LABELS[PowerAction.NOTIFY]
+            elif not self.background.owner:
+                action_status = _("Enable background monitoring to use power actions")
+            elif availability:
+                action_status = availability
+            else:
+                action_status = ACTION_LABELS[profile.action]
+            self.action_status.set_subtitle(action_status)
         self.protection_link.set_subtitle(status)
 
     def _notification_settings(self) -> None:
@@ -241,13 +341,13 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.alert_threshold.connect("notify::value", self._threshold_changed)
         group.add(self.alert_threshold)
         if self.acknowledgment is not None:
-            acknowledgment = Adw.ComboRow(
+            self.acknowledgment_row = Adw.ComboRow(
                 title=_("Acknowledgment"),
                 model=Gtk.StringList.new(list(ACKNOWLEDGMENTS.values())),
                 selected=list(ACKNOWLEDGMENTS).index(self.acknowledgment),
             )
-            acknowledgment.connect("notify::selected", self._acknowledgment_changed)
-            group.add(acknowledgment)
+            self.acknowledgment_row.connect("notify::selected", self._acknowledgment_changed)
+            group.add(self.acknowledgment_row)
         else:
             preview = Adw.ButtonRow(title=_("Preview Low-Battery Warning"))
             preview.connect("activated", self._preview_warning)
@@ -261,9 +361,19 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.pages["protection"].add(group)
 
     def _acknowledgment_changed(self, row, _) -> None:
-        self.acknowledgment = list(ACKNOWLEDGMENTS)[row.get_selected()]
+        if self.setting_preview:
+            return
+        mode = list(ACKNOWLEDGMENTS)[row.get_selected()]
+        profile = self.profile_picker.selected
+        if not self.profile_picker._update(
+            self.profile_picker.library.save(
+                replace(profile, acknowledgment=mode, automatic_fallback=False)
+            ),
+            rebuild=False,
+        ):
+            return
         try:
-            save_acknowledgment(self.preference_file, self.acknowledgment)
+            save_acknowledgment(self.preference_file, mode)
         except OSError:
             LOG.warning("acknowledgment_save_failed", exc_info=True)
             self.preference_error.set_visible(True)
@@ -290,7 +400,15 @@ class GuardianWindow(Adw.ApplicationWindow):
     def _threshold_changed(self, row, _) -> None:
         self.threshold = round(row.get_value())
         self._update_protection_status()
-        if not self.simulation:
+        if not self.simulation and not self.setting_preview:
+            profile = self.profile_picker.selected
+            if not self.profile_picker._update(
+                self.profile_picker.library.save(
+                    replace(profile, warning=self.threshold, automatic_fallback=False)
+                ),
+                rebuild=False,
+            ):
+                return
             try:
                 save_threshold(self.preference_file, self.threshold)
             except OSError:
@@ -480,6 +598,10 @@ class GuardianWindow(Adw.ApplicationWindow):
         )
 
     def _check_alerts(self, report: Report | None) -> None:
+        if self.background is not None and (self.background.owner or self.background.enabled):
+            if self.live is not None:
+                self.live.warning_pending = False
+            return
         profile = self.profile_picker.selected
         if self.simulation:
             policy = WarningPolicy(
@@ -491,12 +613,10 @@ class GuardianWindow(Adw.ApplicationWindow):
                 profile.automatic_fallback,
             )
         elif self.acknowledgment is not None:
-            policy = WarningPolicy(
-                _("Live notification settings"), self.threshold, self.acknowledgment
-            )
+            policy = WarningPolicy(_(profile.name), self.threshold, self.acknowledgment)
         else:
             return
-        self.warning.update(report, policy, enabled=not self.simulation or profile.notifications)
+        self.warning.update(report, policy, enabled=profile.notifications)
         if self.live is not None:
             self.live.warning_pending = (
                 self.warning.state.active and not self.warning.state.acknowledged
@@ -508,6 +628,8 @@ class GuardianWindow(Adw.ApplicationWindow):
 
     def _close(self, *args) -> bool:
         self.warning.clear()
+        if self.background is not None:
+            self.background.close()
         self.charging_controls.close()
         if self.simulation_refresh:
             GLib.source_remove(self.simulation_refresh)
@@ -654,10 +776,23 @@ class GuardianApplication(Adw.Application):
         preference_file: Path | None = None,
     ) -> None:
         flags = (
-            Gio.ApplicationFlags.NON_UNIQUE if simulation else (Gio.ApplicationFlags.DEFAULT_FLAGS)
+            Gio.ApplicationFlags.NON_UNIQUE
+            if simulation
+            else Gio.ApplicationFlags.HANDLES_COMMAND_LINE
         )
         super().__init__(application_id=APPLICATION_ID, flags=flags)
         self.simulation = simulation
+        self.present_background_warning = False
+        if not simulation:
+            self.add_main_option(
+                "show-warning",
+                0,
+                GLib.OptionFlags.NONE,
+                GLib.OptionArg.NONE,
+                _("Open the current low-battery warning"),
+                None,
+            )
+        self.host_integrations = not simulation and monitor is None
         self.preference_file = preference_file or preference_path()
         self.monitor = None if simulation else (monitor or Monitor(Fedora()))
         quit_action = Gio.SimpleAction.new("quit", None)
@@ -669,8 +804,22 @@ class GuardianApplication(Adw.Application):
         self.set_accels_for_action("app.quit", ["<Primary>q"])
 
     def _show_warning(self, *_args) -> None:
-        if isinstance(window := self.get_active_window(), GuardianWindow):
+        window = next((w for w in self.get_windows() if isinstance(w, GuardianWindow)), None)
+        if window is None:
+            self.present_background_warning = True
+            self.activate()
+        elif window.background is not None and window.background.owner:
+            window.present_background_warning = True
+            window._background_changed()
+        else:
             window.warning.present()
+
+    def do_command_line(self, command_line) -> int:
+        if command_line.get_options_dict().contains("show-warning"):
+            self._show_warning()
+        else:
+            self.activate()
+        return 0
 
     def _quit(self, *args) -> None:
         if window := self.get_active_window():
@@ -691,6 +840,7 @@ class GuardianApplication(Adw.Application):
 
     def do_activate(self) -> None:
         window = self.get_active_window() or GuardianWindow(self)
+        self.present_background_warning = False
         window.present()
 
 

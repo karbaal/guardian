@@ -61,7 +61,7 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   against the installed package in Xvfb.
 - [x] Upgrade the approved local Fedora installation, verify the GNOME
   launcher starts the packaged redesign, and confirm preference preservation.
-- [ ] User approval of the GTK redesign before implementing protection actions
+- [x] User approval of the GTK redesign before implementing protection actions
   or charge threshold management.
 
 ## Protection profile preview
@@ -113,3 +113,24 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Run all 31 tests on Fedora GNOME and smoke-test all CLI commands.
   Build release 7 from `cdeaca1`, exercise five packaged GTK tests, and
   verify the desktop launcher after an isolated RPM upgrade.
+
+
+## Real protection on Fedora
+
+- [x] Perform a read-only hibernation assessment and produce a local
+  compatibility report. This installation currently lacks active persistent
+  swap for hibernation.
+- [x] Add live profile storage and migrate the prior warning preferences.
+- [x] Add authenticated Fedora end-limit writes and readback, charging behavior
+  capability checks, and bounded override restoration. Exercise synthetic
+  writes, rounding, conflicts, failed recovery, and a rebooted override.
+- [x] Add an opt-in graphical-session monitor and capability-gated logind power
+  actions. Exercise the 20% and 60-second scenario, explicit opt-in, permission
+  failure, inhibitors, AC recheck, and duplicate dispatch prevention with
+  synthetic readings and a fake dispatcher.
+- [ ] Verify the packaged monitor lifecycle and launcher in isolated Fedora.
+- [ ] With approval for the local install and hardware write, verify the
+  configured 60% setting and inspect persistence across approved events.
+- [ ] Verify the 20% and 60-second hibernate workflow on the host after
+  persistent swap, resume configuration, and dispatch authorization are
+  separately approved and verified. Ask again immediately before hibernating.

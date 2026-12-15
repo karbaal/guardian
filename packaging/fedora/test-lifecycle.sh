@@ -15,6 +15,35 @@ dnf -y upgrade "$new_rpm"
 test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")" = \
      "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new_rpm")"
 rpm -V "$name"
+for path in \
+    /usr/lib/systemd/system/karbaal-guardian-charging.service \
+    /usr/lib/systemd/user/karbaal-guardian-monitor.service \
+    "/usr/share/dbus-1/system-services/$app.Charging.service" \
+    "/usr/share/dbus-1/system.d/$app.Charging.conf" \
+    "/usr/share/polkit-1/actions/$app.policy"; do
+    test -f "$path"
+done
+test ! -L /etc/systemd/user/graphical-session.target.wants/karbaal-guardian-monitor.service
+# Exercise the packaged user daemon on a private session bus, independently of GTK.
+dbus-run-session -- bash -es -- "$app" <<'MONITOR_TEST'
+    config=$(mktemp -d)
+    export XDG_CONFIG_HOME="$config"
+    python3 -I -m karbaal_guardian.background &
+    monitor=$!
+    trap 'kill "$monitor" 2>/dev/null || true; wait "$monitor" 2>/dev/null || true; rm -rf "$config"' EXIT
+    bus="$1.Monitor"
+    object_path="/${bus//./\/}"
+    gdbus wait --session --timeout=10 "$bus"
+    gdbus call --session --dest "$bus" --object-path "$object_path" --method "$bus.GetStatus"
+    if gdbus call --session --dest "$bus" --object-path "$object_path" --method "$bus.Respond" stale snooze ""; then
+        exit 1
+    fi
+    # A second daemon must yield the bus name while the first can still respond.
+    timeout 6 python3 -I -m karbaal_guardian.background
+    kill -0 "$monitor"
+    kill "$monitor"
+    wait "$monitor"
+MONITOR_TEST
 desktop-file-validate "/usr/share/applications/$app.desktop"
 appstreamcli validate --no-net "/usr/share/metainfo/$app.metainfo.xml"
 test -f "/usr/share/icons/hicolor/scalable/apps/$app.svg"
