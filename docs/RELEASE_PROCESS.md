@@ -14,13 +14,20 @@ COPR builds each require explicit distribution approval.
 
 ## Fedora test candidate checklist
 
-- [ ] Review the candidate revision, license, privacy-safe diagnostics, and the
-  open risks in the [hardware matrix](HARDWARE_SUPPORT.md).
-- [ ] Build and verify the RPM, SRPM, source archive, and SHA-256 manifest.
-- [ ] Test install, upgrade from the installed baseline, preference
+- [x] Review the release 10 candidate revision, license, privacy-safe
+  diagnostics, and the open risks in the [hardware matrix](HARDWARE_SUPPORT.md).
+- [x] Build and verify the RPM, SRPM, source archive, and SHA-256 manifest.
+- [x] Test install, upgrade from the installed baseline, preference
   preservation, desktop activation, service lifecycle, and removal.
-- [ ] Confirm package-owned unit and Polkit files, matching checksums, and
+- [x] Confirm package-owned unit and Polkit files, matching checksums, and
   that user monitoring and automatic power actions start off.
-- [ ] Prepare local GitHub notes and assets, including known limitations and
-  separate readings from real and simulated verification.
+- [x] Prepare local release notes and assets with known limitations and
+  identify which results came from simulation or live hardware.
 - [ ] Review identity, contact, and distribution approval before any upload.
+
+Release 10 is a local Fedora test candidate built from `8a9d8cc`. Its source
+archive matches the archive reconstructed from Git and the file embedded in
+the SRPM. Both RPMs carry valid digests and no distribution signature. RPM
+lint reported zero errors and warnings about the local source URL, build
+locale, and changelog release number. AppStream validation passed with
+pedantic notices about the mixed-case ID and missing release history.

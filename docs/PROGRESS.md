@@ -141,8 +141,10 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Run the headless service loop against a synthetic 20% battery and a
   fake logind backend. It dispatched exactly one mocked hibernate at 60.4
   seconds with no GTK process.
-- [ ] Verify visible lock-screen behavior on native GNOME after the approved
-  local upgrade. The service and countdown run without a GTK process.
+- [x] Verify that the installed monitor continues collecting telemetry while
+  GNOME is locked and that GNOME accepts a synthetic Guardian notification
+  while the lock screen is active.
+- [ ] Confirm the visible notification presentation on the lock screen.
 - [x] Upgrade the approved local Fedora installation to RPM release 9, verify
   the package, and relaunch the upgraded application from the installed
   desktop entry.
@@ -168,8 +170,12 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Harden charging recovery, source attribution and stale warning
   dispatch. Add regression tests for transient recovery, malformed state,
   source disagreement, restart behavior and safe preference migration.
-- [ ] Verify the limit and charging state after a physical reconnect, and
-  verify temporary-full override restoration on the test laptop with approval.
+- [x] Observe the charger transition from disconnected to connected. The
+  kernel retained the 60% end limit. Above the limit it reported discharging
+  initially, then not charging.
+- [ ] Verify a real temporary-full override and automatic restoration. The
+  installed Polkit action denied the request from the remote GNOME session
+  before any write. Retry from an active local session.
 - [x] Build local RPM/SRPM release 10 from `8a9d8cc`. Verify clean install,
   upgrade from release 9, byte-for-byte synthetic profile and preference
   preservation, packaged GTK and launcher, daemon lifecycle and removal.
@@ -179,6 +185,16 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   A headless stabilized service issued one mocked hibernate at 60.7 seconds.
   A transient native Fedora unit continued collecting through a service
   restart and released its session bus name on stop.
-- [ ] Install release 10 system-wide after explicit approval. Retest the
-  installed build. Keep automatic actions off until authorized and the target
-  action is verified.
+- [x] Install the approved RPM release 10. Verify the installed files,
+  launcher, unchanged preferences and profiles, four GTK tests against the
+  installed Python package, and all four headless CLI commands.
+- [x] Exercise the installed user monitor without a window. Verify live
+  telemetry, stale-response rejection, singleton startup, automatic
+  recovery after a forced process exit, and D-Bus name release on stop.
+  Leave the monitor disabled and the active profile notification-only.
+- [x] Verify the tested source archive against Git and the SRPM, check both
+  RPM digests and the asset manifest, and revalidate desktop and AppStream
+  metadata. Keep package warnings and distribution gates recorded.
+- [x] Inspect the running kernel's initramfs and recheck logind from the
+  graphical user manager. The private hibernation proposal includes the
+  missing early resume components and the recovery path.

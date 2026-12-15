@@ -79,7 +79,8 @@ approval immediately before running the test.
 | Charge inhibition above the limit | Observed on AC above the configured limit. The kernel reported idle or discharge and stored energy did not increase during the sample |
 | Start threshold | Unsupported by the observed driver interface |
 | Manual pause and resume | Unsupported by the observed driver interface |
-| Temporary full charge and restoration | Supported end-limit interface. Round trip verified on synthetic devices, with live lease operations awaiting approval |
+| Temporary full charge and restoration | Supported end-limit interface. Round trip verified on synthetic devices. The live request from a remote GNOME session was denied by Polkit before a write |
 | UPower and udev defaults | Different configured values. UPower threshold activation is disabled and the active kernel end limit is reported separately |
-| Threshold across sleep and reboot | Unknown. A kernel readback within one boot does not establish persistence |
-| Hibernation and resume | Unavailable in the existing configuration. No persistent swap or verified early resume path |
+| Threshold across charger reconnect | The kernel retained the 60% end limit. Above the limit it reported discharging initially and then not charging |
+| Threshold across sleep and reboot | Unknown. The charger reconnect and RPM upgrade were verified within one boot |
+| Hibernation and resume | Unavailable in the existing configuration. Logind reports unavailable, persistent swap is absent, and the running kernel's initramfs lacks resume support |
