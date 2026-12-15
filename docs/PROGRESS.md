@@ -72,4 +72,7 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   full, and unavailable Dashboard states with distinct labels and icons.
 - [x] Check the wide light and narrow dark layouts on Fedora GNOME. Run the
   full test suite, Ruff formatting and lint checks, and mypy.
+- [x] Build local RPM release 4 from `c9f65ac`, upgrade from release 3 in
+  a rootless Fedora container, and verify the desktop launcher and packaged
+  GTK tests. Smoke-test all four CLI commands on Fedora.
 - [ ] User review of the profile cards and simulated Dashboard states.
