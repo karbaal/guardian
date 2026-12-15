@@ -198,3 +198,15 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Inspect the running kernel's initramfs and recheck logind from the
   graphical user manager. The private hibernation proposal includes the
   missing early resume components and the recovery path.
+
+## Charging authorization and profile feedback
+
+- [x] Check the installed GTK process's system bus identity directly with
+  Polkit. A remote GNOME session is denied before an authentication challenge.
+  The packaged action continues to require one-shot administrator
+  authentication from an active local session.
+- [x] Distinguish denial, cancellation, missing agent and authorization
+  service errors. Keep diagnostics separate from the charging controls and
+  show the selected target beside the driver readback on both live pages.
+- [ ] Verify the GNOME prompt and authenticated apply and restore round trip
+  from the installed application in an active local session.

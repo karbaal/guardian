@@ -2,6 +2,7 @@
 """Typed D-Bus boundary for privileged charge control."""
 
 import logging
+from enum import StrEnum
 from pathlib import Path
 from signal import SIGTERM
 from time import monotonic
@@ -17,6 +18,21 @@ CHARGE_BUS = f"{APPLICATION_ID}.Charging"
 CHARGE_PATH = "/" + CHARGE_BUS.replace(".", "/")
 POLKIT = "org.freedesktop.PolicyKit1"
 ACTION = f"{APPLICATION_ID}.manage-charging"
+
+
+class ChargeBusError(StrEnum):
+    FAILED = "Error"
+    BUSY = "Busy"
+    DENIED = "AuthorizationDenied"
+    CANCELLED = "AuthenticationCancelled"
+    NO_AGENT = "AuthenticationAgentUnavailable"
+    AUTHORITY_UNAVAILABLE = "AuthorizationUnavailable"
+
+    @property
+    def dbus_name(self) -> str:
+        return f"{CHARGE_BUS}.{self.value}"
+
+
 XML = f"""
 <node>
   <interface name="{CHARGE_BUS}">
@@ -135,6 +151,11 @@ class ChargeBus:
         ).unpack()
         return int(uid)
 
+    @staticmethod
+    def _fail(invocation, method: str, code: ChargeBusError, reason: str) -> None:
+        LOG.warning("%s failed (%s): %s", method, code.value, reason)
+        invocation.return_dbus_error(code.dbus_name, reason)
+
     def handle(self, _bus, sender, _path, _interface, method, parameters, invocation) -> None:
         self.last_request = monotonic()
         try:
@@ -143,8 +164,11 @@ class ChargeBus:
                 status = self.mechanism.status(uid)
                 invocation.return_value(GLib.Variant("(a{sv})", (variant_dict(status),)))
                 return
-            if self.pending or method not in ("Apply", "StartOverride", "Restore"):
-                raise ChargeError("Another charging authorization is pending")
+            if self.pending:
+                self._fail(invocation, method, ChargeBusError.BUSY, "Charging request pending")
+                return
+            if method not in ("Apply", "StartOverride", "Restore"):
+                raise ChargeError("Unknown charging operation")
             self.bus.call(
                 POLKIT,
                 "/org/freedesktop/PolicyKit1/Authority",
@@ -163,16 +187,27 @@ class ChargeBus:
             )
             self.pending = True
         except (ChargeError, GLib.Error) as exc:
-            invocation.return_dbus_error(f"{CHARGE_BUS}.Error", str(exc))
+            self._fail(invocation, method, ChargeBusError.FAILED, str(exc))
 
     def authorized(self, connection, result, data) -> None:
         sender, uid, method, args, invocation = data
         self.pending = False
         self.last_request = monotonic()
         try:
-            ((authorized, _, _),) = connection.call_finish(result).unpack()
-            if not authorized:
-                raise ChargeError("Charging authorization denied or canceled")
+            ((authorized, challenge, details),) = connection.call_finish(result).unpack()
+        except GLib.Error as exc:
+            self._fail(invocation, method, ChargeBusError.AUTHORITY_UNAVAILABLE, str(exc))
+            return
+        if not authorized:
+            if details.get("polkit.dismissed"):
+                code = ChargeBusError.CANCELLED
+            elif challenge:
+                code = ChargeBusError.NO_AGENT
+            else:
+                code = ChargeBusError.DENIED
+            self._fail(invocation, method, code, f"Polkit denied {ACTION} (challenge={challenge})")
+            return
+        try:
             if self._sender_uid(sender) != uid:
                 raise ChargeError("The charging request no longer has the original caller")
             if method == "Apply":
@@ -183,8 +218,7 @@ class ChargeBus:
                 self.mechanism.restore(uid)
             invocation.return_value(GLib.Variant("()", ()))
         except (ChargeError, GLib.Error, OSError, UnicodeError) as exc:
-            LOG.warning("charge_request_failed", extra={"operation": method, "reason": str(exc)})
-            invocation.return_dbus_error(f"{CHARGE_BUS}.Error", str(exc))
+            self._fail(invocation, method, ChargeBusError.FAILED, str(exc))
 
 
 def call_charge(method, arguments, callback) -> None:
@@ -211,7 +245,6 @@ def call_charge(method, arguments, callback) -> None:
         try:
             response = bus.call_finish(result).unpack()
         except GLib.Error as exc:
-            Gio.DBusError.strip_remote_error(exc)
             callback(None, exc)
         else:
             callback(response, None)

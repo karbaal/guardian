@@ -426,3 +426,79 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
             narrow_window.close()
         window.close()
         app.quit()
+
+
+def test_live_profile_limit_distinguishes_selection_denial_and_readback(tmp_path):
+    pytest.importorskip("gi")
+    from karbaal_guardian.charge_bus import ChargeBusError
+    from karbaal_guardian.ui import Gio, Gtk, GuardianApplication
+
+    Gtk.init_check()
+    from gi.repository import Gdk
+
+    if Gdk.Display.get_default() is None:
+        pytest.skip("Display unavailable")
+
+    class Fixture:
+        def snapshot(self):
+            return Report(datetime.now(UTC), {}, True, None, {})
+
+    app = GuardianApplication(Fixture(), preference_file=tmp_path / "preferences.json")
+    app.set_application_id("io.github.karbaal.Guardian.UiChargeTest")
+    app.register()
+    app.activate()
+    window = app.get_active_window()
+    controls = window.charging_controls
+    operations = []
+    readback = {"limit": "Supported", "end": 60}
+
+    def call(method, args, complete):
+        if method == "GetStatus":
+            complete((dict(readback),), None)
+        else:
+            operations.append((method, args.unpack(), complete))
+
+    try:
+        controls.live_call = call
+        window._show_diagnostics(None)
+        library = window.profile_picker.library
+        travel_index = next(
+            i for i, profile in enumerate(library.profiles) if profile.id == "travel"
+        )
+        window.profile_picker.cards[travel_index].set_active(True)
+        controls.refresh_live()
+        assert window.profile_picker.selected.id == "travel"
+        assert "Selected limit not applied" in controls.status.get_subtitle()
+        assert "Driver reports 60%" in controls.status.get_subtitle()
+        controls.apply.emit("clicked")
+        method, args, complete = operations.pop()
+        assert (method, args) == ("Apply", (100,))
+        assert "Waiting for charging authorization" in controls.message.get_title()
+
+        for code, hint in (
+            (ChargeBusError.DENIED, "Sign in at the laptop"),
+            (ChargeBusError.CANCELLED, "Authentication was canceled"),
+            (ChargeBusError.NO_AGENT, "GNOME could not show an authentication prompt"),
+        ):
+            error = Gio.DBusError.new_for_dbus_error(code.dbus_name, "technical detail")
+            complete(None, error)
+            assert hint in controls.message.get_title()
+            assert "GDBus" not in controls.message.get_title()
+            assert code.dbus_name in window.charging_diagnostic_row.get_subtitle()
+            assert "technical detail" in window.charging_diagnostic_row.get_subtitle()
+            assert "Selected limit not applied" in controls.status.get_subtitle()
+            assert "Driver reports 60%" in controls.status.get_subtitle()
+            controls.apply.emit("clicked")
+            _, _, complete = operations.pop()
+
+        complete((), None)
+        assert "Selected limit not applied" in controls.status.get_subtitle()
+        controls.apply.emit("clicked")
+        _, _, complete = operations.pop()
+        readback["end"] = 100
+        complete((), None)
+        assert "Selected limit verified" in controls.status.get_subtitle()
+        assert "Driver reports 100%" in controls.status.get_subtitle()
+    finally:
+        window.close()
+        app.quit()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show when a selected charge limit is unapplied and explain charging
+  authorization failures. Keep technical errors in Hardware Diagnostics.
 - Add authenticated Fedora charge-limit application and driver readback.
   Supported charging overrides retain a verified restoration target.
 - Add an opt-in graphical-session monitor with live profiles, countdowns,

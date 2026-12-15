@@ -65,7 +65,11 @@ class ProfilePicker(Adw.PreferencesGroup):
     ) -> None:
         super().__init__(
             title=_("Protection profiles"),
-            description=_("Saved profiles are for simulation only.") if simulation else "",
+            description=(
+                _("Saved profiles are for simulation only.")
+                if simulation
+                else _("Select a profile here, then apply its charge limit on the Dashboard.")
+            ),
         )
         self.path = path
         self.library = defaults or ProfileLibrary()
@@ -132,7 +136,10 @@ class ProfilePicker(Adw.PreferencesGroup):
             max_width_chars=24,
             css_classes=["heading"],
         )
-        badge = Gtk.Label(label=_("Active"), css_classes=["caption", "guardian-profile-badge"])
+        badge = Gtk.Label(
+            label=_("Active") if self.simulation else _("Selected"),
+            css_classes=["caption", "guardian-profile-badge"],
+        )
         heading.append(name)
         heading.append(badge)
         labels.append(heading)

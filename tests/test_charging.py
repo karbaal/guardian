@@ -160,15 +160,15 @@ def test_pause_is_independent_and_no_forced_discharge(battery, monkeypatch):
 
 def test_denied_polkit_request_does_not_change_charge_controls(battery):
     pytest.importorskip("gi")
-    from karbaal_guardian.charge_bus import ChargeBus
+    from karbaal_guardian.charge_bus import ChargeBus, ChargeBusError
 
     factory, bat, *_ = battery
 
     class Reply:
         error = ""
 
-        def return_dbus_error(self, _name, message):
-            self.error = message
+        def return_dbus_error(self, name, _message):
+            self.error = name
 
     class Connection:
         def __init__(self, authorized):
@@ -185,7 +185,7 @@ def test_denied_polkit_request_does_not_change_charge_controls(battery):
     reply = Reply()
     operation = (":1.3", 1000, "Apply", (60,), reply)
     exported.authorized(Connection(False), None, operation)
-    assert "authorization denied" in reply.error
+    assert reply.error == ChargeBusError.DENIED.dbus_name
     assert (bat / END).read_text().strip() == "80"
 
 

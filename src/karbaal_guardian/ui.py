@@ -12,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, WarningPolicy  # noqa: E402
 from .charge_bus import call_charge  # noqa: E402
@@ -156,6 +156,13 @@ class GuardianWindow(Adw.ApplicationWindow):
             simulation=self.simulation,
             live_call=call_charge if self.host_integrations else None,
         )
+        self.charging_controls.connect(
+            "notify::diagnostic-details", self._refresh_charging_diagnostics
+        )
+        if self.host_integrations:
+            self.charging_controls.status.bind_property(
+                "subtitle", self.profile_limit_status, "subtitle", GObject.BindingFlags.SYNC_CREATE
+            )
         self.profile_picker.check_change = self._check_profile_change
         self.pages["dashboard"].add(self.charging_controls)
         self.simulation_refresh = 0
@@ -203,6 +210,10 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.pages["protection"].add(self.profile_picker)
         self._notification_settings()
         group = Adw.PreferencesGroup()
+        self.profile_limit_status = Adw.ActionRow(
+            title=_("Selected charge limit"), use_markup=False, visible=self.host_integrations
+        )
+        group.add(self.profile_limit_status)
         advanced = Adw.ExpanderRow(title=_("Advanced settings"))
         self.background_switch = Adw.SwitchRow(
             title=_("Background monitoring"),
@@ -266,15 +277,14 @@ class GuardianWindow(Adw.ApplicationWindow):
 
     def _check_profile_change(self, library: ProfileLibrary) -> str:
         current = self.profile_picker.selected
-        if (
-            not self.simulation
-            and (
-                self.charging_controls.live_status.get("override")
-                or self.charging_controls.live_busy
-            )
-            and (library.active.id, library.active.maximum) != (current.id, current.maximum)
+        if not self.simulation and (library.active.id, library.active.maximum) != (
+            current.id,
+            current.maximum,
         ):
-            return _("Restore the charging override before changing the active charge limit.")
+            if self.charging_controls.live_busy:
+                return _("Wait for the current charging request before changing profiles.")
+            if self.charging_controls.live_status.get("override"):
+                return _("Restore the charging override before choosing another limit.")
         return ""
 
     def _preview_profile_changed(self, _picker) -> None:
@@ -699,6 +709,13 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.diagnostics_summary.add(self.external_power)
         self.diagnostics_summary.add(self.last_updated)
         self.diagnostics_page.add(self.diagnostics_summary)
+        self.charging_diagnostics = Adw.PreferencesGroup()
+        self.charging_diagnostic_row = Adw.ActionRow(
+            title=_("Charging service details"), use_markup=False
+        )
+        self.charging_diagnostics.add(self.charging_diagnostic_row)
+        self.diagnostics_page.add(self.charging_diagnostics)
+        self._refresh_charging_diagnostics()
         toolbar = Adw.ToolbarView(content=self.diagnostics_page)
         toolbar.add_top_bar(Adw.HeaderBar())
         self.diagnostics.set_child(toolbar)
@@ -710,6 +727,12 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.diagnostics = None
         self.diagnostics_groups.clear()
         self.diagnostic_sources.clear()
+
+    def _refresh_charging_diagnostics(self, *_args) -> None:
+        if self.diagnostics is not None:
+            detail = self.charging_controls.diagnostic_details
+            self.charging_diagnostic_row.set_subtitle(detail)
+            self.charging_diagnostics.set_visible(bool(detail))
 
     def _refresh_diagnostics(self) -> None:
         report = self.report

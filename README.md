@@ -35,11 +35,13 @@ Edit and select profiles in **Protection**. The first live profile inherits the
 existing notification threshold and acknowledgment preference. The selected
 profile and its limits are saved independently of simulation.
 
-Select **Dashboard → Charging controls → Apply Charge Limit** to write the
-profile’s limit through the Fedora package’s authorized charging service. A
-matching driver readback verifies the requested setting. Charging behavior and
-persistence depend on the driver and firmware. The Dashboard shows drift and
-offers reapplication after reboot, resume, or charger reconnection.
+From an active local GNOME session, select **Dashboard → Charging controls →
+Apply Charge Limit** and complete the system administrator prompt. The selected
+limit is verified when the driver reports the same value. If they differ, the
+Dashboard and Protection page show the selected target and the observed limit.
+Remote sessions can monitor the battery. To apply a limit, open Guardian at the
+laptop. **Settings → Hardware Diagnostics** shows charging service error
+details. Charging behavior and persistence depend on the driver and firmware.
 
 Pause and Resume require a driver that supports both charging inhibit and
 automatic behavior. **Charge to 100%** requires a verified lower profile limit
