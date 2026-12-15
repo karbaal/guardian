@@ -1,0 +1,37 @@
+name: Fedora checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+    steps:
+      - name: Install Fedora build tools
+        run: >-
+          dnf -y install git uv python3-devel python3-gobject python3-pyudev
+          gtk4 libadwaita upower xorg-x11-server-Xvfb xauth dbus-daemon
+          rpm-build rpmlint pyproject-rpm-macros python3-pytest
+          python3-setuptools python3-wheel desktop-file-utils appstream
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check and test
+        run: |
+          uv venv --system-site-packages --python /usr/bin/python3
+          uv sync --locked
+          .venv/bin/ruff check .
+          .venv/bin/ruff format --check .
+          .venv/bin/mypy src
+          xvfb-run -a dbus-run-session -- env G_DEBUG=fatal-criticals .venv/bin/pytest -q
+      - name: Build and verify RPMs
+        run: |
+          packaging/fedora/build.sh /tmp/guardian-rpm-1 HEAD 1
+          packaging/fedora/build.sh /tmp/guardian-rpm-2 HEAD 2
+          rpmlint /tmp/guardian-rpm-2/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/SRPMS/*.rpm
+          packaging/fedora/test-lifecycle.sh /tmp/guardian-rpm-1/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/RPMS/noarch/*.rpm

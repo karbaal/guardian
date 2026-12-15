@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.karbaal.Guardian</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Guardian</name>
+  <summary>Monitor laptop battery status and hardware capabilities</summary>
+  <developer id="io.github.karbaal">
+    <name>Karbaal</name>
+  </developer>
+  <description>
+    <p>See charge level, charging state, power, capacity, and estimated battery health on Fedora.</p>
+    <p>Inspect charge thresholds reported by the kernel, UPower, and udev. Guardian highlights
+    disagreements between these sources and explains what the hardware reports supporting.</p>
+  </description>
+  <url type="homepage">https://github.com/Karbaal</url>
+  <launchable type="desktop-id">io.github.karbaal.Guardian.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Guardian
+Comment=Monitor battery status and charge threshold capabilities
+Exec=guardian-gtk
+Icon=io.github.karbaal.Guardian
+Terminal=false
+Categories=System;Monitor;
+Keywords=Battery;Power;Charge;
+StartupNotify=true

@@ -8,9 +8,9 @@
 - [x] Capability policy and ASUS regressions.
 - [x] Shared live monitoring and headless CLI.
 - [x] GTK application and live Fedora verification.
-- [ ] Desktop entry, icon and AppStream metadata.
+- [x] Desktop entry, icon and AppStream metadata.
 - [ ] Fedora RPM spec, RPM and SRPM builds.
 - [ ] Isolated RPM installation, upgrade and removal.
-- [ ] Contributor, security and release preparation.
+- [x] Contributor, security and release preparation.
 - [ ] GitHub CI, COPR and future distribution documentation.
 - [ ] Final local readiness review.

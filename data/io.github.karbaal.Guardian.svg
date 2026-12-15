@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <defs>
+    <linearGradient id="body" x2="0%" y2="100%">
+      <stop stop-color="#3484e4"/>
+      <stop offset="1" stop-color="#204a87"/>
+    </linearGradient>
+  </defs>
+  <path fill="#18375e" d="M64 122C35 112 19 94 17 75V24C34 24 48 18 64 10c16 8 30 14 47 14v51c-2 19-18 37-47 47z"/>
+  <path fill="url(#body)" d="M64 116C36 105 19 89 17 68V19C34 19 48 13 64 5c16 8 30 14 47 14v49c-2 21-19 37-47 48z"/>
+  <rect x="35" y="46" width="52" height="32" rx="8" fill="#fff"/>
+  <rect x="87" y="54" width="7" height="16" rx="3" fill="#fff"/>
+  <rect x="41" y="52" width="40" height="20" rx="3" fill="#1c477c"/>
+  <rect x="44" y="55" width="23" height="14" rx="2" fill="#73e8a4"/>
+</svg>

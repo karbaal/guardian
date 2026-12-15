@@ -1,0 +1,18 @@
+# Fedora packaging
+
+Fedora 45 is the initial build and verification target. Build in a disposable
+Fedora 45 container or clean buildroot. Install RPM tooling, Fedora Python RPM
+macros, Python development packages, pytest, setuptools, wheel, desktop-file-utils
+and AppStream. See the [CI workflow](../.github/workflows/check.yml) for the build
+environment package list.
+
+From a checkout, run `packaging/fedora/build.sh /tmp/guardian-rpm HEAD 1`.
+The script archives the selected commit and builds the binary RPM and SRPM.
+Use a higher RPM release for a local upgrade fixture. Inspect dependencies with
+`rpm -qpR`, contents with `rpm -qpl` and lint with `rpmlint`.
+
+Run `packaging/fedora/test-lifecycle.sh OLD_RPM NEW_RPM` inside a disposable
+Fedora test environment. It uses DNF for dependency resolution and checks
+installation, upgrade, CLI and desktop entry points, metadata and removal.
+
+[ Fedora Packaging Guidelines ](https://docs.fedoraproject.org/en-US/packaging-guidelines/)

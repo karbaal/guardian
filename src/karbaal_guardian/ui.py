@@ -37,7 +37,7 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.set_content(toolbar)
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 700sp"))
         breakpoint.add_setter(bottom, "reveal", True)
-        breakpoint.add_setter(header, "title-widget", None)
+        breakpoint.add_setter(header, "title-widget", Adw.WindowTitle(title=_("Guardian")))
         self.add_breakpoint(breakpoint)
 
         self.pages = {}
