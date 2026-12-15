@@ -131,6 +131,19 @@ def test_reboot_drift_and_explicit_recovery(battery):
     assert rebooted.lease is None
 
 
+def test_end_threshold_alone_never_enables_native_pause(battery, monkeypatch):
+    factory, bat, *_ = battery
+    (bat / "capacity").write_text("65")
+    (bat / "status").write_text("Charging")
+    mechanism = factory()
+    monkeypatch.setattr(Device, "write", lambda *_: pytest.fail("unexpected threshold write"))
+    assert mechanism.status(1000)["pause"] == "Unsupported"
+    with pytest.raises(ChargeError, match="inhibit and auto"):
+        mechanism.start(1000, "paused", 80, "unplug", 60)
+    assert mechanism.lease is None
+    assert (bat / END).read_text() == "80"
+
+
 def test_pause_is_independent_and_no_forced_discharge(battery, monkeypatch):
     factory, bat, *_ = battery
     (bat / END).unlink()

@@ -44,6 +44,41 @@ and offers an explicit Reapply operation.
 - [Linux power supply sysfs ABI](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power)
 - [UPower Device API](https://upower.freedesktop.org/docs/Device.html)
 
+### Threshold-based interruption investigation
+
+An end threshold controls charging relative to battery percentage. Unlike
+native inhibit, it can allow charging again if the battery falls far enough.
+The [upstream ASUS WMI driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/asus-wmi.c)
+caches the accepted request in `charge_end_threshold`. Its sysfs readback
+cannot independently establish the effective firmware cutoff, rounding or
+restart point. No start threshold is exposed here. A high-to-low step above
+the limit tests interruption. Raising it again tests resumption. Neither
+measures hysteresis at an unchanged limit.
+
+For a supervised test, verify a single battery, online AC, rising energy,
+active charging and agreement between the saved profile and driver. Use only
+previously demonstrated limits. Record the original setting before requesting
+one lower threshold through the installed service. Leave time for telemetry
+to settle. Check AC, status and stored energy together. Restore once through
+the same service and check both the driver and renewed energy gain. Leave
+profile preferences untouched. Do not chase falling capacity with new writes.
+
+**Release conditions for a separate temporary threshold control**
+
+- Verify the effective cutoff and restart behavior on natural charge cycles.
+  Require adequate margin above a demonstrated limit. Decline the operation
+  if no verified lower limit exists.
+- Journal the original and temporary values, device, boot, owner and deadline
+  before changing anything. The current temporary full-charge record only
+  permits an end target of 100% and cannot represent this operation.
+- On Resume, expiry or unplug, restore once if ownership and the temporary
+  value still match. Preserve the restoration request through reconnect and
+  service restart. Never reapply the lower threshold on reconnect.
+- After reboot, ambiguous identity, unexpected readback or a failed restore,
+  retain visible recovery state. Require revalidation and explicit authorization
+  before recovery. Never overwrite another controller's change. Verify these
+  paths independently before offering this control.
+
 ## Hibernation on Fedora
 
 Kernel sleep state `disk` indicates a kernel interface. Usable hibernation

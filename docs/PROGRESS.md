@@ -304,3 +304,18 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Change the source action's allow_any from denial to fresh administrator
   authentication, matching the GNOME Users comparison for seatless callers.
   Test all three defaults. All 77 tests, Ruff and source mypy pass.
+
+## Threshold-based pause investigation
+
+- [x] Confirm the approved action is registered with administrator authentication
+  for active and seatless callers. Observe the GNOME Shell authentication helper
+  and a Guardian action in the Polkit journal.
+- [x] Establish a live charging baseline on AC with Travel at 100%. Stored
+  energy and charge percentage increased.
+  The first supervised request for 60% timed out during authorization. No
+  threshold was changed. The driver still reported 100% and charging.
+- [x] Guard against treating an end-only device as native inhibit hardware.
+  Pass 78 tests, Ruff formatting and lint checks, and source mypy.
+- [ ] Verify immediate interruption and Resume in one supervised cycle.
+  Characterize effective limits and hysteresis, then validate recovery on
+  unplug, restart, reboot and failed restoration before enabling a fallback.
