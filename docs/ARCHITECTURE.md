@@ -45,9 +45,9 @@ Other windows and system input stay available.
 The simulator still owns a separate foreground countdown and uses separate
 profile storage and fake hardware. Real profiles use the same domain types
 and versioned storage with atomic, revision-checked writes. The first live
-profile inherits the prior warning preferences. Profile selection changes
-desired policy, while verified charge settings and transient overrides live
-at the charging boundary.
+profile inherits the prior warning preferences. An explicit selection or an
+edit that changes the selected limit saves the requested policy and starts
+charging verification. Loading the saved selection at startup only reads hardware.
 
 ## Fedora charging service
 
@@ -67,8 +67,11 @@ writing. Restore only the recorded setting while matching the current device
 and expected value. Unplug, completion, expiry, or an explicit cancel can end
 an override. A stopped service attempts restoration when ownership is still
 known. After reboot, or when state no longer matches, the user sees recovery
-status. Profile changes use an explicit subsequent application. No GNOME
-or power-action code runs inside this system service.
+status. Profile activation samples the driver before requesting authorization.
+A matching supported limit can be verified without a write. After a request,
+the desktop waits for a new readback before reporting success. It handles
+only one charging change at a time. No GNOME or power-action code runs inside
+this system service.
 
 ## Fedora graphical-session monitoring
 

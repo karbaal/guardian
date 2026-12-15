@@ -221,3 +221,16 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [ ] Verify the GNOME prompt and authenticated apply and restore round trip
   from the installed application in an active local session. The available
   GNOME session is remote and Polkit reports no authentication challenge there.
+
+## Live profile activation
+
+- [x] Apply an explicit profile selection through the existing charge service
+  when the fresh driver reading differs. Wait for authorization and new
+  readback before showing an applied limit. Report denied requests, unavailable
+  control, and failed verification beside the observed hardware state.
+- [x] Review related controls. Keep the current selection when copying or
+  creating a live profile, explain charge-limit changes on relevant edits,
+  restore notification inputs after a rejected save, and verify pause,
+  temporary full charge, and restoration from fresh service status.
+- [ ] Verify native Desk, Balanced and Travel selection on the installed
+  candidate and observe charge behavior on AC after authorized writes.

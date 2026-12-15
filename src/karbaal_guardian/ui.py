@@ -163,6 +163,13 @@ class GuardianWindow(Adw.ApplicationWindow):
             self.charging_controls.status.bind_property(
                 "subtitle", self.profile_limit_status, "subtitle", GObject.BindingFlags.SYNC_CREATE
             )
+            for property_name in ("title", "visible"):
+                self.charging_controls.message.bind_property(
+                    property_name,
+                    self.profile_limit_message,
+                    property_name,
+                    GObject.BindingFlags.SYNC_CREATE,
+                )
         self.profile_picker.check_change = self._check_profile_change
         self.pages["dashboard"].add(self.charging_controls)
         self.simulation_refresh = 0
@@ -214,6 +221,8 @@ class GuardianWindow(Adw.ApplicationWindow):
             title=_("Selected charge limit"), use_markup=False, visible=self.host_integrations
         )
         group.add(self.profile_limit_status)
+        self.profile_limit_message = Adw.ActionRow(use_markup=False, visible=False)
+        group.add(self.profile_limit_message)
         advanced = Adw.ExpanderRow(title=_("Advanced settings"))
         self.background_switch = Adw.SwitchRow(
             title=_("Background monitoring"),
@@ -381,6 +390,11 @@ class GuardianWindow(Adw.ApplicationWindow):
             ),
             rebuild=False,
         ):
+            self.setting_preview = True
+            row.set_selected(
+                list(ACKNOWLEDGMENTS).index(self.profile_picker.selected.acknowledgment)
+            )
+            self.setting_preview = False
             return
         try:
             save_acknowledgment(self.preference_file, mode)
@@ -418,6 +432,9 @@ class GuardianWindow(Adw.ApplicationWindow):
                 ),
                 focus=False,
             ):
+                self.setting_preview = True
+                row.set_value(self.profile_picker.selected.warning)
+                self.setting_preview = False
                 return
             try:
                 save_threshold(self.preference_file, self.threshold)

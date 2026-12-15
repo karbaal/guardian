@@ -428,7 +428,7 @@ def test_dashboard_preview_and_responsive_navigation(tmp_path, monkeypatch):
         app.quit()
 
 
-def test_live_profile_limit_distinguishes_selection_denial_and_readback(tmp_path):
+def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
     pytest.importorskip("gi")
     from karbaal_guardian.charge_bus import ChargeBusError
     from karbaal_guardian.ui import Gio, Gtk, GuardianApplication
@@ -450,30 +450,42 @@ def test_live_profile_limit_distinguishes_selection_denial_and_readback(tmp_path
     window = app.get_active_window()
     controls = window.charging_controls
     operations = []
-    readback = {"limit": "Supported", "end": 60}
+    pending_reads = []
+    defer_reads = False
+    readback = {"limit": "Supported", "end": 60, "override": ""}
 
     def call(method, args, complete):
         if method == "GetStatus":
-            complete((dict(readback),), None)
+            if defer_reads:
+                pending_reads.append(complete)
+            else:
+                complete((dict(readback),), None)
         else:
             operations.append((method, args.unpack(), complete))
+
+    def select(profile_id):
+        library = window.profile_picker.library
+        index = next(i for i, profile in enumerate(library.profiles) if profile.id == profile_id)
+        window.profile_picker.cards[index].set_active(True)
+
+    def requested_limit(maximum):
+        method, args, complete = operations.pop()
+        assert (method, args) == ("Apply", (maximum,))
+        return complete
 
     try:
         controls.live_call = call
         window._show_diagnostics(None)
-        library = window.profile_picker.library
-        travel_index = next(
-            i for i, profile in enumerate(library.profiles) if profile.id == "travel"
-        )
-        window.profile_picker.cards[travel_index].set_active(True)
-        controls.refresh_live()
+        select("travel")
         assert window.profile_picker.selected.id == "travel"
-        assert "Selected limit not applied" in controls.status.get_subtitle()
+        assert "Charging change pending" in controls.status.get_subtitle()
         assert "Driver reports 60%" in controls.status.get_subtitle()
-        controls.apply.emit("clicked")
-        method, args, complete = operations.pop()
-        assert (method, args) == ("Apply", (100,))
+        complete = requested_limit(100)
         assert "Waiting for charging authorization" in controls.message.get_title()
+
+        select("balanced")
+        assert window.profile_picker.selected.id == "travel"
+        assert not operations
 
         for code, hint in (
             (ChargeBusError.DENIED, "Sign in at the laptop"),
@@ -486,19 +498,91 @@ def test_live_profile_limit_distinguishes_selection_denial_and_readback(tmp_path
             assert "GDBus" not in controls.message.get_title()
             assert code.dbus_name in window.charging_diagnostic_row.get_subtitle()
             assert "technical detail" in window.charging_diagnostic_row.get_subtitle()
-            assert "Selected limit not applied" in controls.status.get_subtitle()
+            assert "Selected limit failed" in controls.status.get_subtitle()
             assert "Driver reports 60%" in controls.status.get_subtitle()
             controls.apply.emit("clicked")
-            _, _, complete = operations.pop()
+            complete = requested_limit(100)
 
         complete((), None)
-        assert "Selected limit not applied" in controls.status.get_subtitle()
+        assert "Selected limit failed" in controls.status.get_subtitle()
+        assert "driver did not confirm" in controls.message.get_title()
         controls.apply.emit("clicked")
-        _, _, complete = operations.pop()
-        readback["end"] = 100
+        complete = requested_limit(100)
+        defer_reads = True
+        controls.refresh_live()
         complete((), None)
-        assert "Selected limit verified" in controls.status.get_subtitle()
+        assert "Charging change pending" in controls.status.get_subtitle()
+        assert "Verifying" in controls.message.get_title()
+        stale = pending_reads.pop()
+        stale((dict(readback, end=100),), None)
+        assert "Charging change pending" in controls.status.get_subtitle()
+        readback["end"] = 100
+        pending_reads.pop()((dict(readback),), None)
+        assert "Selected limit applied" in controls.status.get_subtitle()
         assert "Driver reports 100%" in controls.status.get_subtitle()
+        defer_reads = False
+
+        for profile_id, maximum in (("balanced", 80), ("desk", 60)):
+            select(profile_id)
+            assert window.profile_picker.selected.id == profile_id
+            assert "Charging change pending" in controls.status.get_subtitle()
+            complete = requested_limit(maximum)
+            readback["end"] = maximum
+            complete((), None)
+            assert "Selected limit applied" in controls.status.get_subtitle()
+            assert f"Driver reports {maximum}%" in controls.status.get_subtitle()
+
+        select("custom")
+        assert window.profile_picker.selected.id == "custom"
+        assert "Selected limit applied" in controls.status.get_subtitle()
+        assert not operations
+        window.alert_threshold.set_value(24)
+        window.profile_picker._duplicate(None, None, window.profile_picker.selected)
+        assert window.profile_picker.selected.id == "custom"
+        assert not operations
+
+        readback["limit"] = "Conflicting"
+        select("travel")
+        assert "Selected limit failed" in controls.status.get_subtitle()
+        assert "Another service manages charging" in controls.message.get_title()
+        assert not operations
     finally:
         window.close()
         app.quit()
+
+
+def test_profile_activation_does_not_skip_apply_using_stale_preflight_readback():
+    pytest.importorskip("gi")
+    from karbaal_guardian.protection import BUILT_INS_BY_ID
+    from karbaal_guardian.ui import Gtk
+
+    Gtk.init_check()
+    from gi.repository import Gdk
+
+    from karbaal_guardian.charging_controls import ChargingControls
+
+    if Gdk.Display.get_default() is None:
+        pytest.skip("Display unavailable")
+
+    calls = []
+
+    def queue(method, args, complete):
+        calls.append((method, args.unpack() if args else None, complete))
+
+    controls = ChargingControls(BUILT_INS_BY_ID["desk"], simulation=False, live_call=queue)
+    try:
+        assert not calls
+        controls.refresh_live()
+        controls.set_profile(BUILT_INS_BY_ID["balanced"])
+        method, _, stale = calls.pop()
+        assert method == "GetStatus"
+        stale(({"limit": "Supported", "end": 80, "override": ""},), None)
+        assert controls.live_busy
+        method, _, fresh = calls.pop()
+        assert method == "GetStatus"
+        fresh(({"limit": "Supported", "end": 60, "override": ""},), None)
+        method, args, _ = calls.pop()
+        assert (method, args) == ("Apply", (80,))
+        assert "Charging change pending" in controls.status.get_subtitle()
+    finally:
+        controls.close()

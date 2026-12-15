@@ -3,6 +3,7 @@
 
 import logging
 from collections.abc import Callable
+from enum import Enum, auto
 from gettext import gettext as _
 from time import monotonic
 
@@ -46,6 +47,12 @@ class SimulatedCharger:
         return self.observed
 
 
+class ChargingRequest(Enum):
+    CHECKING_LIMIT = auto()
+    AUTHORIZING = auto()
+    VERIFYING = auto()
+
+
 class ChargingControls(Adw.PreferencesGroup):
     __gsignals__ = {"mode-changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
     diagnostic_details = GObject.Property(type=str, default="")
@@ -66,7 +73,8 @@ class ChargingControls(Adw.PreferencesGroup):
         self.live_error = ""
         self.last_operation_error = ""
         self.status_error = ""
-        self.live_busy = False
+        self.request: ChargingRequest | None = None
+        self.expected_readback: dict[str, int | str | bool] = {}
         self.live_reading = False
         self.live_read_again = False
         self.closed = False
@@ -112,10 +120,18 @@ class ChargingControls(Adw.PreferencesGroup):
     def observed(self) -> ChargingState | None:
         return self.charger.observed if self.charger else None
 
+    @property
+    def live_busy(self) -> bool:
+        return self.request is not None
+
     def set_profile(self, profile: Profile) -> None:
-        if (profile.id, profile.maximum) != (self.profile.id, self.profile.maximum):
+        changed = (profile.id, profile.maximum) != (self.profile.id, self.profile.maximum)
+        if changed:
             self.live_error = ""
         self.profile = profile
+        if changed and self.live_call is not None:
+            self._apply_profile_limit()
+            return
         if self.charger is not None:
             if ChargingState.effective(profile, self.override) != self.observed:
                 self._apply(self.override)
@@ -235,6 +251,7 @@ class ChargingControls(Adw.PreferencesGroup):
                 self._live_operation(
                     "StartOverride",
                     GLib.Variant("(susu)", ("paused", self.profile.maximum, "unplug", 10800)),
+                    {"override": "paused", "can_restore": True},
                 )
             else:
                 self._apply(ChargingOverride(ChargingMode.PAUSED))
@@ -242,7 +259,7 @@ class ChargingControls(Adw.PreferencesGroup):
     def _resume(self, _row) -> None:
         if self.resume.get_sensitive():
             if self.live_call is not None:
-                self._live_operation("Restore", None)
+                self._live_operation("Restore", None, {"override": ""})
             else:
                 self._apply(None)
 
@@ -299,6 +316,7 @@ class ChargingControls(Adw.PreferencesGroup):
                     GLib.Variant(
                         "(susu)", ("full", self.profile.maximum, condition.value, seconds)
                     ),
+                    {"override": "full", "can_restore": True},
                 )
                 return
             deadline = monotonic() + 60 * minutes if condition is ReturnCondition.TIMER else None
@@ -357,6 +375,21 @@ class ChargingControls(Adw.PreferencesGroup):
         else:
             self.live_status = response[0]
             self.status_error = self.live_status.get("message", "")
+        if self.request is ChargingRequest.CHECKING_LIMIT:
+            self._checked_limit()
+        elif self.request is ChargingRequest.VERIFYING:
+            self.request = None
+            if not self.live_error and any(
+                self.live_status.get(key) != value for key, value in self.expected_readback.items()
+            ):
+                self.last_operation_error = (
+                    f"Expected charging readback {self.expected_readback}, got {self.live_status}"
+                )
+                LOG.warning("%s", self.last_operation_error)
+                self.live_error = _(
+                    "The driver did not confirm the requested charging change. "
+                    "Check the reported setting and retry."
+                )
         self._refresh()
         if self.live_status.get("override") or self.live_busy:
             self._stop_timer()
@@ -364,20 +397,59 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _apply_live(self, _button) -> None:
         if self.apply.get_sensitive():
-            self._live_operation("Apply", GLib.Variant("(u)", (self.profile.maximum,)))
+            self._apply_profile_limit()
 
-    def _live_operation(self, method: str, argument) -> None:
+    def _apply_profile_limit(self) -> None:
         if self.live_call is None or self.live_busy:
             return
-        self.live_busy = True
+        self.expected_readback = {
+            "end": self.profile.maximum,
+            "limit": Capability.SUPPORTED.value,
+            "override": "",
+        }
         self.live_error = ""
+        self.request = ChargingRequest.CHECKING_LIMIT
         self._refresh()
-        self.live_call(method, argument, lambda response, error: self._live_complete(method, error))
+        self._read_after_request()
+
+    def _checked_limit(self) -> None:
+        data = self.live_status
+        override = data.get("override")
+        limit = self.expected_readback["end"]
+        if override and (override != "recovery" or not data.get("can_restore")):
+            self.live_error = _("Restore the charging override before applying another limit.")
+        elif data.get("limit") == Capability.CONFLICTING:
+            self.live_error = _("Another service manages charging. Check Hardware Diagnostics.")
+        elif data.get("limit") != Capability.SUPPORTED:
+            self.live_error = _(
+                "Guardian cannot verify charge limit control. Check Hardware Diagnostics."
+            )
+        elif override or data.get("end") != limit:
+            self._send_live_operation("Apply", GLib.Variant("(u)", (limit,)))
+            return
+        self.request = None
+
+    def _live_operation(
+        self, method: str, argument, expected_readback: dict[str, int | str | bool]
+    ) -> None:
+        if self.live_call is None or self.live_busy:
+            return
+        self.expected_readback = expected_readback
+        self.live_error = ""
+        self._send_live_operation(method, argument)
+
+    def _send_live_operation(self, method: str, argument) -> None:
+        assert self.live_call is not None
+        self.request = ChargingRequest.AUTHORIZING
+        self._refresh()
+        self.live_call(
+            method, argument, lambda _response, error: self._live_complete(method, error)
+        )
 
     def _live_complete(self, method: str, error: GLib.Error | None) -> None:
-        self.live_busy = False
         if self.closed:
             return
+        self.request = ChargingRequest.VERIFYING
         if error is not None:
             self.last_operation_error = f"{method}: {error}"
             LOG.warning("Charging operation failed: %s", self.last_operation_error)
@@ -385,8 +457,10 @@ class ChargingControls(Adw.PreferencesGroup):
                 Gio.DBusError.get_remote_error(error),
                 _("Could not verify the charging change. Check Hardware Diagnostics and retry."),
             )
-        self.live_status = {}
         self._refresh()
+        self._read_after_request()
+
+    def _read_after_request(self) -> None:
         if self.live_reading:
             self.live_read_again = True
         else:
@@ -420,31 +494,35 @@ class ChargingControls(Adw.PreferencesGroup):
         )
         target = self.profile.maximum
         if end >= 0:
-            status = _("Selected %(requested)s%% · Driver reports %(observed)s%%") % {
+            readback = _("Selected %(requested)s%% · Driver reports %(observed)s%%") % {
                 "requested": target,
                 "observed": end,
             }
-            if override in ("full", "paused", "restoring", "recovery"):
-                label = {
-                    "full": _("Temporary limit active"),
-                    "paused": _("Charging paused"),
-                    "restoring": _("Restoring previous charging settings"),
-                    "recovery": _("Charging override needs recovery"),
-                }[override]
-            elif self.live_busy:
-                label = _("Charging change pending")
-            else:
-                label = (
-                    _("Selected limit verified")
-                    if end == target
-                    else _("Selected limit not applied")
-                )
-            status = f"{label} · {status}"
         else:
-            status = _("Selected limit of %s%% is unverified") % target
-        details = self.live_error
+            readback = _("Selected %s%% · Driver readback unavailable") % target
         if self.live_busy:
+            label = _("Charging change pending")
+        elif self.live_error and "end" in self.expected_readback:
+            label = _("Selected limit failed")
+        elif override in ("full", "paused", "restoring", "recovery"):
+            label = {
+                "full": _("Temporary limit active"),
+                "paused": _("Charging paused"),
+                "restoring": _("Restoring previous charging settings"),
+                "recovery": _("Charging override needs recovery"),
+            }[override]
+        elif end == target and supported:
+            label = _("Selected limit applied")
+        else:
+            label = _("Selected limit not applied")
+        status = f"{label} · {readback}"
+        details = self.live_error
+        if self.request is ChargingRequest.CHECKING_LIMIT:
+            details = _("Checking the current driver limit…")
+        elif self.request is ChargingRequest.AUTHORIZING:
             details = _("Waiting for charging authorization and readback…")
+        elif self.request is ChargingRequest.VERIFYING:
+            details = _("Verifying the charging change with the driver…")
         elif not data:
             details = details or _("The installed charging service is unavailable.")
         elif not details:

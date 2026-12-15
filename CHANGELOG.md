@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply charge limits when selecting a protection profile and verify the
+  driver readback before showing the limit as applied.
 - Show when a selected charge limit is unapplied and explain charging
   authorization failures. Keep technical errors in Hardware Diagnostics.
 - Add authenticated Fedora charge-limit application and driver readback.

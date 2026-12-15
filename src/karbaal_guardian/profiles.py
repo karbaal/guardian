@@ -68,7 +68,9 @@ class ProfilePicker(Adw.PreferencesGroup):
             description=(
                 _("Saved profiles are for simulation only.")
                 if simulation
-                else _("Select a profile here, then apply its charge limit on the Dashboard.")
+                else _(
+                    "Select a profile to apply its charge limit. Authentication may be required."
+                )
             ),
         )
         self.path = path
@@ -250,12 +252,18 @@ class ProfilePicker(Adw.PreferencesGroup):
             name=_("Copy of %s") % _(profile.name),
             automatic_fallback=False,
         )
-        self._update(self.library.save(duplicate))
+        library = self.library.save(duplicate)
+        if not self.simulation:
+            library = replace(library, active_id=self.library.active_id)
+        self._update(library)
 
     def _delete(self, _action, _parameter, profile: Profile) -> None:
+        body = _(profile.name)
+        if not self.simulation and profile.id == self.library.active_id:
+            body += "\n" + _("Guardian will select and apply the first remaining profile.")
         dialog = Adw.AlertDialog(
             heading=_("Delete this profile?"),
-            body=_(profile.name),
+            body=body,
         )
         dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("delete", _("Delete"))
@@ -285,12 +293,15 @@ class ProfilePicker(Adw.PreferencesGroup):
         return False
 
     def _restore(self, _action, _parameter, _profile) -> None:
+        body = _(
+            "Desk, Balanced, Travel, and Custom return to their original settings. "
+            "Profiles you created are kept."
+        )
+        if not self.simulation:
+            body += "\n" + _("If the selected limit changes, Guardian applies the restored limit.")
         dialog = Adw.AlertDialog(
             heading=_("Restore built-in profiles?"),
-            body=_(
-                "Desk, Balanced, Travel, and Custom return to their original settings. "
-                "Profiles you created are kept."
-            ),
+            body=body,
         )
         dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("restore", _("Restore Defaults"))
@@ -367,6 +378,8 @@ class ProfileEditor(Adw.Window):
         )
         basics.add(self.icon)
         self.maximum = self._spin(basics, _("Maximum charge (%)"), profile.maximum, 1, 100)
+        if not picker.simulation and profile.id == picker.selected.id:
+            self.maximum.set_subtitle(_("Saving a new limit applies it to the battery."))
         self.warning = self._spin(basics, _("Low battery warning (%)"), profile.warning, 1, 100)
         self.notify = Adw.SwitchRow(
             title=_("Low-battery notifications"), active=profile.notifications
@@ -462,7 +475,7 @@ class ProfileEditor(Adw.Window):
         if draft.name:
             library = self.picker.library
             updated = library.save(draft)
-            if self.existing:
+            if self.existing or not self.picker.simulation:
                 updated = replace(updated, active_id=library.active_id)
             self._commit(updated)
 
