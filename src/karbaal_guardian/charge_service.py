@@ -22,10 +22,15 @@ START = "charge_control_start_threshold"
 BEHAVIOUR = "charge_behaviour"
 ATTRIBUTES = frozenset((END, START, BEHAVIOUR, "type", "scope", "present"))
 MAX_OVERRIDE_SECONDS = 3 * 60 * 60
+RESTORE_RETRY_SECONDS = 60
 
 
 class ChargeError(Exception):
     """An expected refusal or a failed hardware operation."""
+
+
+class ChargeUnavailable(ChargeError):
+    """An operation blocked by a temporarily uninspectable interface."""
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,38 @@ class Lease:
     condition: str
     deadline: float
     recovery: bool = False
+    restore_due: float | None = None
+
+    def validate(self) -> None:
+        if (
+            any(type(value) is not int or value < 0 for value in (self.uid, self.inode, self.mount))
+            or not isinstance(self.boot, str)
+            or not self.boot
+            or not isinstance(self.path, str)
+            or not Path(self.path).is_absolute()
+            or type(self.recovery) is not bool
+            or self.condition not in tuple(ReturnCondition)
+        ):
+            raise ValueError("Invalid override identity")
+        for value in (
+            (self.deadline,) if self.restore_due is None else (self.deadline, self.restore_due)
+        ):
+            if type(value) not in (int, float) or not 0 <= value <= 2**53:
+                raise ValueError("Invalid override timestamp")
+        if self.attribute == END:
+            if (
+                not isinstance(self.before, str)
+                or not read_percent(self.before)
+                or not 1 <= int(self.before) < 100
+                or self.requested != "100"
+            ):
+                raise ValueError("Invalid end-threshold override")
+        elif self.attribute != BEHAVIOUR or (self.before, self.requested, self.condition) != (
+            "auto",
+            "inhibit-charge",
+            "unplug",
+        ):
+            raise ValueError("Invalid charging behaviour override")
 
 
 class ChargeMechanism:
@@ -122,8 +159,12 @@ class ChargeMechanism:
         self.invalid_state = False
         try:
             self.lease = Lease(**json.loads(state.read_text(encoding="utf-8")))
-            if self.lease.attribute not in (END, BEHAVIOUR):
-                raise ValueError("Invalid override attribute")
+            self.lease.validate()
+            if (
+                self.lease.boot != self.boot
+                or self.lease.deadline > self.now() + MAX_OVERRIDE_SECONDS
+            ):
+                self.lease.recovery = True
         except FileNotFoundError:
             pass
         except (OSError, ValueError, TypeError):
@@ -135,7 +176,9 @@ class ChargeMechanism:
     @contextmanager
     def device(self):
         supply = self.sysfs.read()
-        if supply.issue or len(supply.batteries) != 1:
+        if supply.issue or not supply.batteries:
+            raise ChargeUnavailable("Internal battery telemetry is unavailable")
+        if len(supply.batteries) != 1:
             raise ChargeError("Exactly one accessible internal battery is required")
         name = supply.batteries[0].name
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name) is None:
@@ -173,19 +216,22 @@ class ChargeMechanism:
                 raw = device.read(END)
                 end = read_percent(raw)
                 mode, modes = parse_behaviour(device.read(BEHAVIOUR))
-                conflict = self.conflicts(supply.batteries[0].name)
+                result["end"] = end if end is not None else -1
+                result["mode"] = mode or ""
+                result["ac"] = supply.external_power is True
                 result["limit"] = self._capability(device, END, end is not None)
                 result["pause"] = self._capability(device, BEHAVIOUR, mode is not None)
                 if mode is not None and not {"auto", "inhibit-charge"} <= modes:
                     result["pause"] = Capability.UNSUPPORTED.value
-                if conflict:
-                    result["limit"] = result["pause"] = Capability.CONFLICTING.value
-                    result["message"] = conflict
+                try:
+                    if conflict := self.conflicts(supply.batteries[0].name):
+                        result["limit"] = result["pause"] = Capability.CONFLICTING.value
+                        result["message"] = conflict
+                except ChargeUnavailable as exc:
+                    result["limit"] = result["pause"] = Capability.UNAVAILABLE.value
+                    result["message"] = str(exc)
                 if self.invalid_state:
                     result["limit"] = result["pause"] = Capability.UNAVAILABLE.value
-                result["end"] = end if end is not None else -1
-                result["mode"] = mode or ""
-                result["ac"] = supply.external_power is True
                 if lease:
                     observed = self._observe(device, lease.attribute)
                     if (
@@ -196,6 +242,10 @@ class ChargeMechanism:
                         result["override"] = "recovery"
                         if not result["message"]:
                             result["message"] = "Charging override requires reconciliation"
+                    elif lease.restore_due is not None:
+                        result["override"] = "restoring"
+                        if not result["message"]:
+                            result["message"] = "Waiting to restore the previous charging state"
                     else:
                         result["override"] = "full" if lease.attribute == END else "paused"
         except (ChargeError, OSError, UnicodeError) as exc:
@@ -337,31 +387,39 @@ class ChargeMechanism:
                 device.write(lease.attribute, lease.before)
             self._clear()
 
+    def _record_recovery(self, lease: Lease, exc: Exception) -> None:
+        lease.recovery = True
+        self.error = str(exc)
+        try:
+            self._save(lease)
+        except OSError:
+            LOG.exception("charging_recovery_record_write_failed")
+        LOG.warning("charging_override_requires_recovery", extra={"reason": self.error})
+
     def tick(self) -> None:
         if (lease := self.lease) is None or lease.recovery:
             return
         try:
-            if lease.boot != self.boot:
-                raise ChargeError("Reboot interrupted the charging override")
             with self.device() as (device, supply):
-                if (
-                    not self._same_device(device, lease)
-                    or self._observe(device, lease.attribute) != lease.requested
-                ):
-                    raise ChargeError("Charging state changed during the override")
-                self._permit(device)
+                if not self._same_device(device, lease):
+                    raise ChargeError("Battery identity changed during the override")
                 full = supply.batteries[0].measurements.get("percentage") == 100
-                if (
+                end = (
                     supply.external_power is False
                     or self.now() >= lease.deadline
                     or (lease.condition == ReturnCondition.FULL and full)
-                ):
-                    self.restore(lease.uid, automatic=True)
+                )
+                if end and lease.restore_due is None:
+                    lease.restore_due = self.now()
+                    self._save(lease)
+                observed = self._observe(device, lease.attribute)
+                if lease.restore_due is None and observed != lease.requested:
+                    raise ChargeError("Charging state changed during the override")
+            if lease.restore_due is not None:
+                self.restore(lease.uid, automatic=True)
+        except (ChargeUnavailable, FileNotFoundError) as exc:
+            due = lease.restore_due if lease.restore_due is not None else lease.deadline
+            if self.now() >= due + RESTORE_RETRY_SECONDS:
+                self._record_recovery(lease, exc)
         except (ChargeError, OSError, UnicodeError) as exc:
-            lease.recovery = True
-            self.error = str(exc)
-            try:
-                self._save(lease)
-            except OSError:
-                LOG.exception("charging_recovery_record_write_failed")
-            LOG.warning("charging_override_requires_recovery", extra={"reason": self.error})
+            self._record_recovery(lease, exc)

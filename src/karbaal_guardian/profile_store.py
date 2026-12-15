@@ -69,7 +69,7 @@ def load_profiles(path: Path, *, defaults: ProfileLibrary | None = None) -> Prof
     except FileNotFoundError:
         return defaults or ProfileLibrary()
     try:
-        if stored["version"] != 1:
+        if type(stored["version"]) is not int or stored["version"] != 1:
             raise ValueError("Unsupported profile format")
         profiles = tuple(_profile(raw) for raw in stored["profiles"])
         ids = {profile.id for profile in profiles}

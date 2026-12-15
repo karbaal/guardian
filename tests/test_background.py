@@ -177,3 +177,60 @@ def test_logind_respects_blockers_and_requests_keyed_noninteractive_action():
     assert arguments.unpack() == (1,)
     bus.result = "challenge"
     assert adapter.available(PowerAction.HIBERNATE) == (False, "System authentication required")
+
+
+def test_expired_telemetry_rearms_only_after_full_countdown():
+    service = BackgroundProtection()
+    service.update(snapshot(), PROFILE, READY, 0)
+    episode = service.episode
+    assert service.report is not None
+    service.report = replace(service.report, observed_at=datetime.now(UTC) - timedelta(seconds=21))
+    with pytest.raises(ValueError, match="no longer pending"):
+        execute(service, episode, 60, [])
+    assert service.view(60)["deadline"] == -1
+    assert not service.view(60)["can_act"]
+    service.update(snapshot(), PROFILE, READY, 61)
+    assert service.episode == episode
+    assert service.view(61)["deadline"] == 121
+
+
+def test_display_uses_coherent_kernel_state_and_power_when_sources_disagree():
+    from karbaal_guardian.core import display_measurements
+
+    readings = {
+        Source.SYSFS: Battery("BAT0", {"state": "Not charging", "power_W": 0.0}),
+        Source.UPOWER: Battery("BAT0", {"state": "Discharging", "power_W": 0.795}),
+    }
+    assert display_measurements(readings)["state"] == ("Not charging", Source.SYSFS)
+    assert display_measurements(readings)["power_W"] == (0.0, Source.SYSFS)
+    readings[Source.SYSFS] = replace(readings[Source.SYSFS], measurements={"state": "Not charging"})
+    assert "power_W" not in display_measurements(readings)
+
+
+def test_upower_owner_change_discards_in_flight_snapshot():
+    from concurrent.futures import Future
+
+    pytest.importorskip("gi")
+    from karbaal_guardian.live import LiveMonitor
+
+    class Adapter:
+        def snapshot(self):
+            return snapshot()
+
+    reads = []
+    restarts = []
+    monitor = LiveMonitor(Adapter(), reads.append, source_restarted=lambda: restarts.append(True))
+    old: Future[Report] = Future()
+    old.set_result(snapshot())
+    try:
+        monitor.set_paused(True)
+        monitor._owner_changed()
+        monitor._complete(old, 0)
+        assert not reads
+        assert restarts == [True]
+        latest: Future[Report] = Future()
+        latest.set_result(snapshot(ac=True))
+        monitor._complete(latest, monitor.generation)
+        assert reads[0].external_power is True
+    finally:
+        monitor.close()

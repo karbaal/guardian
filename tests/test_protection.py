@@ -90,3 +90,23 @@ def test_profile_file_without_mode_uses_persistent_acknowledgment(tmp_path):
     updated = defaults.save(replace(defaults.active, acknowledgment=AcknowledgmentMode.STRICT))
     save_profiles(path, updated, expected=defaults)
     assert load_profiles(path) == updated
+
+
+def test_live_migration_preserves_warning_but_keeps_power_actions_off(tmp_path):
+    from karbaal_guardian.preferences import save_acknowledgment, save_threshold
+    from karbaal_guardian.profile_store import live_defaults
+    from karbaal_guardian.protection import AcknowledgmentMode, PowerAction
+
+    preferences = tmp_path / "preferences.json"
+    save_threshold(preferences, 27)
+    save_acknowledgment(preferences, AcknowledgmentMode.STRICT)
+    live = tmp_path / "profiles.json"
+    defaults = live_defaults(preferences)
+    migrated = load_profiles(live, defaults=defaults)
+    assert migrated.active.warning == 27
+    assert migrated.active.acknowledgment is AcknowledgmentMode.STRICT
+    assert migrated.active.action is PowerAction.NOTIFY
+    assert not migrated.active.automatic_fallback
+    save_profiles(live, migrated, expected=defaults, defaults=defaults)
+    save_threshold(preferences, 31)
+    assert load_profiles(live, defaults=live_defaults(preferences)) == migrated

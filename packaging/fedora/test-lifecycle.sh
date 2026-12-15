@@ -9,12 +9,32 @@ name=karbaal-guardian
 app=io.github.karbaal.Guardian
 test "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$old_rpm")" != \
      "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new_rpm")"
+config=$(mktemp -d)
+export XDG_CONFIG_HOME="$config"
+trap 'rm -rf "$config"' EXIT
 dnf -y install "$old_rpm"
 env -u DISPLAY -u WAYLAND_DISPLAY guardian status --help
+python3 -I - <<'PREFERENCES'
+from dataclasses import replace
+from karbaal_guardian.preferences import preference_path, save_threshold
+from karbaal_guardian.profile_store import load_profiles, save_profiles
+from karbaal_guardian.protection import AcknowledgmentMode
+preferences = preference_path()
+save_threshold(preferences, 27)
+path = preferences.with_name("profiles.json")
+original = load_profiles(path)
+profile = replace(
+    original.active, name="RPM lifecycle fixture", warning=27,
+    acknowledgment=AcknowledgmentMode.STRICT,
+)
+save_profiles(path, original.save(profile), expected=original)
+PREFERENCES
+sha256sum "$config"/karbaal-guardian/{preferences,profiles}.json > "$config/user-data.sha256"
 dnf -y upgrade "$new_rpm"
 test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")" = \
      "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new_rpm")"
 rpm -V "$name"
+sha256sum --check "$config/user-data.sha256"
 for path in \
     /usr/lib/systemd/system/karbaal-guardian-charging.service \
     /usr/lib/systemd/user/karbaal-guardian-monitor.service \
@@ -63,6 +83,7 @@ dnf -y remove "$name"
 ! rpm -q "$name"
 ! command -v guardian
 ! command -v guardian-gtk
+sha256sum --check "$config/user-data.sha256"
 for path in "${installed_files[@]}"; do
     test ! -f "$path"
 done

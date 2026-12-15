@@ -183,7 +183,52 @@ def test_denied_polkit_request_does_not_change_charge_controls(battery):
     exported = ChargeBus.__new__(ChargeBus)
     exported.mechanism = factory()
     reply = Reply()
-    operation = (1000, "Apply", (60,), reply)
+    operation = (":1.3", 1000, "Apply", (60,), reply)
     exported.authorized(Connection(False), None, operation)
     assert "authorization denied" in reply.error
     assert (bat / END).read_text().strip() == "80"
+
+
+def test_unplug_intent_survives_temporary_upower_outage_and_restart(battery):
+    from karbaal_guardian.charge_service import ChargeUnavailable
+
+    factory, bat, ac, _, clock, _ = battery
+    mechanism = factory()
+    mechanism.start(1000, "full", 80, "unplug", 120)
+    (ac / "online").write_text("0")
+
+    def unavailable(_name):
+        raise ChargeUnavailable("UPower is restarting")
+
+    mechanism.conflicts = unavailable
+    clock[0] = 5
+    mechanism.tick()
+    assert mechanism.lease is not None
+    assert (bat / END).read_text().strip() == "100"
+    assert mechanism.status(1000)["end"] == 100
+    assert mechanism.status(1000)["override"] == "restoring"
+
+    (ac / "online").write_text("1")
+    restarted = factory()
+    restarted.tick()
+    assert restarted.lease is None
+    assert (bat / END).read_text().strip() == "80"
+
+
+def test_invalid_recovery_record_blocks_writes_without_crashing(battery):
+    import json
+    from dataclasses import asdict
+
+    factory, bat, *_ = battery
+    mechanism = factory()
+    mechanism.start(1000, "full", 80, "unplug", 120)
+    assert mechanism.lease is not None
+    stored = asdict(mechanism.lease)
+    stored["deadline"] = "next week"
+    mechanism.state.write_text(json.dumps(stored))
+    restarted = factory()
+    assert restarted.status(1000)["limit"] == "Unavailable"
+    restarted.tick()
+    with pytest.raises(ChargeError, match="recovery record"):
+        restarted.apply(1000, 60)
+    assert (bat / END).read_text().strip() == "100"

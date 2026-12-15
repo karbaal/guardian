@@ -149,8 +149,26 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Apply an approved end limit through Guardian’s authorized charging
   service and independently confirm the driver’s sysfs readback. The
   previously configured, inactive UPower and udev values remain separate.
-- [ ] Observe charging behavior above the limit with confirmed external
-  power. Verify persistence across separately approved events.
+- [x] Observe charging behavior above the limit with confirmed external
+  power.
+- [ ] Verify threshold persistence across separately approved reboot and
+  sleep events.
 - [ ] Verify the 20% and 60-second hibernate workflow on the host after
   persistent swap, resume configuration, and dispatch authorization are
   separately approved and verified. Ask again immediately before hibernating.
+
+## Fedora stabilization
+
+- [x] Observe above-limit behavior with confirmed external power. During a
+  two-minute sample on the end-only ASUS test model, the kernel reported idle
+  or intermittent discharge, no charging, and no gain in reported energy.
+  This verifies the observed state above the limit for that AC session.
+- [x] Review boot, swap, storage, encryption and resume prerequisites. Prepare
+  an approval-gated host proposal outside Git. Real resume remains blocked.
+- [x] Harden charging recovery, source attribution and stale warning
+  dispatch. Add regression tests for transient recovery, malformed state,
+  source disagreement, restart behavior and safe preference migration.
+- [ ] Verify the limit and charging state after a physical reconnect, and
+  verify temporary-full override restoration on the test laptop with approval.
+- [ ] Verify candidate Fedora packaging, historical upgrade, user-data
+  preservation, process lifecycle and removal. Prepare local release assets.

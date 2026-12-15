@@ -12,7 +12,7 @@ from signal import SIGTERM
 from time import monotonic
 from typing import Any
 
-from gi.repository import Gio, GLib
+from gi.repository import Gio, GLib, GLibUnix
 
 from .alerts import _low_readings
 from .background_policy import ActionAvailability, BackgroundProtection
@@ -153,12 +153,15 @@ class BackgroundService:
         self.pending_recovery = True
         self.engine = BackgroundProtection()
         self.monitor = Monitor(Fedora())
-        self.live = LiveMonitor(self.monitor, self.publish, warning_interval=5)
+        self.live = LiveMonitor(
+            self.monitor, self.publish, warning_interval=5, source_restarted=self.source_restarted
+        )
         self.logind = Logind()
         self.notifications = BackgroundNotifications(bus, open_warning)
         self.sleeping = False
         self.resume_at = datetime.min.replace(tzinfo=UTC)
         self.report: Report | None = None
+        self.dispatch_threshold: int | None = None
         self.marker_present = self._read_marker()
         self.last_sent: dict = {}
         self.logind_bus: Any = None
@@ -232,14 +235,21 @@ class BackgroundService:
             self.publish(self.report)
             self.live.refresh()
 
-    def prepare_for_sleep(self, _bus, _sender, _path, _interface, _method, parameters) -> None:
-        self.sleeping = parameters.unpack()[0]
+    def source_restarted(self) -> None:
         self.report = None
         self.engine.interrupt()
         self.emit()
+
+    def prepare_for_sleep(self, _bus, _sender, _path, _interface, _method, parameters) -> None:
+        self.sleeping = parameters.unpack()[0]
+        self.live.invalidate()
+        self.live.warning_pending = False
+        self.report = None
+        self.engine.interrupt()
         if not self.sleeping:
             self.resume_at = datetime.now(UTC)
-            self.live.refresh()
+        self.live.set_paused(self.sleeping)
+        self.emit()
 
     def _read_checkpoint(self) -> dict:
         try:
@@ -272,6 +282,7 @@ class BackgroundService:
             self.engine.episode
             and not report.external_conflicting
             and isinstance(episode, str)
+            and episode
             and stored.get("profile") == self._profile_key(profile)
         ):
             state = self.engine.warning
@@ -306,7 +317,12 @@ class BackgroundService:
     def _read_marker(self) -> bool:
         try:
             stored = json.loads(self.marker.read_text(encoding="utf-8"))
-            return stored["boot"] == self.boot
+            if stored["boot"] != self.boot:
+                return False
+            threshold = stored.get("threshold")
+            if type(threshold) is int and 1 <= threshold <= 100:
+                self.dispatch_threshold = threshold
+            return True
         except FileNotFoundError:
             return False
         except (OSError, ValueError, KeyError, TypeError):
@@ -314,10 +330,13 @@ class BackgroundService:
             return True
 
     def _claim(self) -> bool:
-        if self.marker_present:
+        if self.marker_present or self.engine.profile is None:
             return False
+        self.dispatch_threshold = self.engine.profile.warning
         try:
-            write_json(self.marker, {"boot": self.boot}, durable=True)
+            write_json(
+                self.marker, {"boot": self.boot, "threshold": self.dispatch_threshold}, durable=True
+            )
         except OSError:
             LOG.exception("power_action_claim_write_failed")
             return False
@@ -325,21 +344,42 @@ class BackgroundService:
         return True
 
     def _reset_marker(self, report: Report | None, profile: Profile | None) -> None:
-        if not self.marker_present or report is None or profile is None:
-            return
-        _, uncertain, below = _low_readings(report, profile.warning)
         if (
-            report.external_conflicting
+            not self.marker_present
+            or report is None
+            or not BackgroundProtection.fresh(report)
+            or report.external_conflicting
             or not report.batteries
-            or (report.external_power is not True and (uncertain or below))
+            or profile is None
         ):
             return
+        _, uncertain, below = _low_readings(report, profile.warning)
+        if report.external_power is not True and (uncertain or below):
+            return
+        kernel = Sysfs().read()
+        if kernel.issue or {battery.name for battery in kernel.batteries} != set(report.batteries):
+            return
+        if report.external_power is True:
+            if kernel.external_power is not True:
+                return
+        else:
+            if kernel.external_power is not False or self.dispatch_threshold is None:
+                return
+            kernel_report = replace(
+                report, batteries={b.name: {Source.SYSFS: b} for b in kernel.batteries}
+            )
+            _, uncertain, below = _low_readings(
+                kernel_report, max(profile.warning, self.dispatch_threshold)
+            )
+            if uncertain or below:
+                return
         try:
             self.marker.unlink(missing_ok=True)
         except OSError:
             LOG.exception("power_action_claim_cleanup_failed")
         else:
             self.marker_present = False
+            self.dispatch_threshold = None
 
     def _profile(self) -> Profile | None:
         try:
@@ -445,6 +485,8 @@ class BackgroundService:
     def tick(self) -> bool:
         now = monotonic()
         state = self.engine.warning
+        if self.engine.expire_stale():
+            self.live.refresh()
         if state.deadline is not None and now >= state.deadline:
             self.execute(self.engine.episode, automatic=True)
         elif state.snoozed_until is not None and now >= state.snoozed_until:
@@ -533,7 +575,7 @@ def main() -> int:
     owner = Gio.bus_own_name_on_connection(
         bus, MONITOR_BUS, names, lambda *_: service.start(), lambda *_: loop.quit()
     )
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, SIGTERM, lambda: loop.quit() or GLib.SOURCE_REMOVE)
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, SIGTERM, lambda: loop.quit() or GLib.SOURCE_REMOVE)
     try:
         loop.run()
     finally:

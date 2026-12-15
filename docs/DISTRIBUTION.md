@@ -44,3 +44,20 @@ sudo dnf copr disable OWNER/PROJECT
   dependencies and supported versions of UPower and Libadwaita.
 - Arch AUR requires a reviewed PKGBUILD with source checksums, dependencies
   and rolling-release tests.
+
+### First test build settings
+
+| Setting | Prepared value |
+|---|---|
+| Project | `karbaal-guardian` under the owner-confirmed COPR namespace |
+| Package | `karbaal-guardian` |
+| Chroot | `fedora-45-x86_64` only |
+| Build source | Reviewed local SRPM from the candidate revision |
+| RPM spec | `packaging/fedora/karbaal-guardian.spec`, included in the SRPM |
+| Source and dependencies | Source archive inside the SRPM and Fedora's standard repositories |
+| Triggers | Manual submission. Keep SCM webhooks and auto-rebuild disabled for the first test build |
+| Publication gate | Owner approval for the repository, artifact upload and first COPR build |
+
+Using a self-contained SRPM avoids a temporary public source URL or upload of
+a local working tree. Verify the resulting COPR artifacts in a fresh Fedora
+installation before publishing install instructions.

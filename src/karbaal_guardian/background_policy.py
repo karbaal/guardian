@@ -36,6 +36,8 @@ class BackgroundProtection:
         availability: ActionAvailability,
         now: float,
     ) -> None:
+        # A fresh reading after an extended gap starts a fresh full countdown.
+        self.expire_stale()
         self.report = report
         self.availability = availability
         if profile != self.profile:
@@ -105,6 +107,13 @@ class BackgroundProtection:
         self.warning.deadline = None
         self.warning.auto_canceled = True
 
+    def expire_stale(self) -> bool:
+        if self.fresh(self.report) or (self.warning.deadline is None and not self.warning.can_act):
+            return False
+        self.interrupt()
+        self.notice = "Waiting for confirmed battery and AC readings"
+        return True
+
     def interrupt(self) -> None:
         self.warning.deadline = None
         self.warning.can_act = False
@@ -142,6 +151,7 @@ class BackgroundProtection:
         claim: Callable[[], bool],
         dispatch: Callable[[PowerAction], None],
     ) -> None:
+        self.expire_stale()
         state = self.warning
         profile = current_profile()
         if (

@@ -4,7 +4,15 @@
 from collections.abc import Mapping
 from gettext import gettext as _
 
-from .core import Battery, Report, Source, Value, capability, measurements, threshold_conflict
+from .core import (
+    Battery,
+    Report,
+    Source,
+    Value,
+    capability,
+    display_measurements,
+    threshold_conflict,
+)
 
 METRICS = {
     "percentage": (_("Charge"), "%"),
@@ -38,7 +46,7 @@ def external(report: Report) -> str:
 def metric_rows(
     battery: Mapping[Source, Battery], *, summary: bool = False, sources: bool = True
 ) -> list[tuple[str, str]]:
-    observed = measurements(battery)
+    observed = display_measurements(battery)
     rows = []
     for key, (label, unit) in METRICS.items():
         if summary and key not in ("percentage", "state", "power_W", "health"):

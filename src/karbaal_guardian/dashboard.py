@@ -6,7 +6,7 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gtk
 
-from .core import Battery, Source, measurements, number
+from .core import Battery, Source, display_measurements, number
 from .presentation import METRICS
 
 DETAIL_PRECISION = {
@@ -148,7 +148,7 @@ class BatterySummary(Adw.PreferencesGroup):
     def update(
         self, sources: Mapping[Source, Battery], warning: int, simulated_limit: int | None
     ) -> None:
-        readings = measurements(sources)
+        readings = display_measurements(sources)
         percentage = number(readings.get("percentage", (None,))[0], 100)
         state = readings.get("state", (None,))[0]
         label, icon, tone = battery_status(percentage, state, warning, simulated_limit)

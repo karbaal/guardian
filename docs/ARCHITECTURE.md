@@ -87,3 +87,19 @@ change, or suspend interrupts an old countdown. Traceable errors and capability
 reasons return through the session API. A future GNOME integration can replace
 the presentation or scheduling layer independently of the pure policy and
 Fedora charging mechanism.
+
+On a UPower owner change or logind sleep boundary the user monitor invalidates
+in-flight samples and clears the pending countdown. Stale telemetry requires a
+fresh full countdown. A recorded power dispatch can be cleared only after
+confirmed AC or confirmed recovery above its warning threshold. The charging
+service records when an override becomes due for restoration, including on
+unplug. A short unavailable-controller window can be retried after reconnect
+or service restart. A competing writer, a different device, or a failed
+readback requires explicit recovery.
+
+Potential upstream work includes more consistent charge-ownership and
+readback reporting in UPower, and an OS-managed mechanism for authenticated
+sleep policy in a locked graphical session. The source-independent profile
+and warning rules can be tested independently of GTK, UPower and logind.
+Firmware controls, user-session authorization and persistent swap remain
+separate integration boundaries.

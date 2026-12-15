@@ -93,6 +93,25 @@ def measurements(batteries: Mapping[Source, Battery]) -> dict[str, tuple[Value, 
     return result
 
 
+def display_measurements(batteries: Mapping[Source, Battery]) -> dict[str, tuple[Value, Source]]:
+    values = measurements(batteries)
+    if Source.SIMULATED in batteries or (kernel := batteries.get(Source.SYSFS)) is None:
+        return values
+    # The kernel is read after UPower. During an AC transition, avoid displaying
+    # a cached UPower power value alongside a different kernel charging state.
+    state = kernel.measurements.get("state")
+    if (
+        state in ("Charging", "Discharging", "Not charging", "Full")
+        and state != values.get("state", (None, None))[0]
+    ):
+        assert isinstance(state, str)
+        values["state"] = state, Source.SYSFS
+        values.pop("power_W", None)
+        if (power := number(kernel.measurements.get("power_W"))) is not None:
+            values["power_W"] = power, Source.SYSFS
+    return values
+
+
 def capability(
     batteries: Mapping[Source, Battery], bound: str, issues: Mapping[Source, str]
 ) -> Capability:

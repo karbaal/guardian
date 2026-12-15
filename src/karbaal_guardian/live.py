@@ -22,8 +22,10 @@ class LiveMonitor:
         update: Callable[[Report | None], None],
         *,
         warning_interval: int | None = None,
+        source_restarted: Callable[[], None] | None = None,
     ) -> None:
         self.monitor = monitor
+        self.source_restarted = source_restarted
         self.warning_interval = warning_interval
         self.update = update
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="guardian")
@@ -32,6 +34,7 @@ class LiveMonitor:
         self.paused = False
         self.warning_pending = False
         self.closed = False
+        self.generation = 0
         self.timer = 0
         self.bus: Any = None
         self.subscriptions: list[int] = []
@@ -68,13 +71,23 @@ class LiveMonitor:
                     path,
                     arg0,
                     Gio.DBusSignalFlags.NONE,
-                    self._changed,
+                    self._owner_changed if signal == "NameOwnerChanged" else self._changed,
                 )
             )
 
     def _changed(self, *args) -> None:
         if not self.paused or self.warning_pending:
             self.refresh()
+
+    def _owner_changed(self, *args) -> None:
+        self.invalidate()
+        if self.source_restarted:
+            self.source_restarted()
+        self._changed(*args)
+
+    def invalidate(self) -> None:
+        """Discard the result of a collection that crossed a lifecycle boundary."""
+        self.generation += 1
 
     def refresh(self) -> bool:
         if self.closed:
@@ -86,11 +99,14 @@ class LiveMonitor:
             self.pending = True
         else:
             self.running = True
+            generation = self.generation
             future = self.pool.submit(self.monitor.snapshot)
-            future.add_done_callback(lambda completed: GLib.idle_add(self._complete, completed))
+            future.add_done_callback(
+                lambda completed: GLib.idle_add(self._complete, completed, generation)
+            )
         return False
 
-    def _complete(self, future: Future[Report]) -> bool:
+    def _complete(self, future: Future[Report], generation: int) -> bool:
         if self.closed:
             return False
         self.running = False
@@ -99,10 +115,12 @@ class LiveMonitor:
         except Exception:
             LOG.exception("battery_snapshot_failed")
             report = None
-        self.update(report)
+        if generation == self.generation:
+            self.update(report)
         if self.pending:
             self.pending = False
-            self.refresh()
+            if not self.paused or self.warning_pending:
+                self.refresh()
         elif not self.paused or self.warning_pending:
             interval = 15 if report is None or Source.UPOWER in report.issues else 60
             if self.warning_pending and self.warning_interval is not None:
