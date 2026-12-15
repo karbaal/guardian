@@ -43,9 +43,10 @@ Select **Desk**, **Balanced**, **Travel**, or a custom profile in **Protection**
 to apply its charge limit. If the driver already reports the requested limit,
 Guardian verifies it without a write. If administrator authentication is
 required, complete the GNOME system prompt when selecting the profile.
-After cancellation, use **Authorize and Apply** to retry. The packaged
-policy allows prompts in active local sessions. Remote access depends on policy and
-an available authentication agent. The Protection page and Dashboard show the
+After cancellation, use **Authorize and Apply** to retry. The source policy
+requires administrator authentication in active local and seatless sessions.
+An authentication agent must be available. Release 13 still denies seatless
+requests. The Protection page and Dashboard show the
 request outcome alongside the driver readback. Use **Apply Charge Limit** to
 retry or reconcile a changed threshold. Opening Guardian restores the saved selection.
 **Settings → Hardware Diagnostics** shows service error details. Charging

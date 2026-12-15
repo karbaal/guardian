@@ -301,3 +301,6 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [ ] Verify the Guardian dialog, cancellation, authenticated Travel readback
   at 100%, charging on AC, and authenticated Desk restoration to 60% before
   releasing another RPM.
+- [x] Change the source action's allow_any from denial to fresh administrator
+  authentication, matching the GNOME Users comparison for seatless callers.
+  Test all three defaults. All 77 tests, Ruff and source mypy pass.

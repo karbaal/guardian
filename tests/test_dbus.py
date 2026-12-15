@@ -166,3 +166,18 @@ def test_classifies_denied_session_from_bus_credentials(direct, remote, seat, ac
     service.bus = Bus()
     result = service._denied_session(":1.37", 1000)
     assert (diagnostic in result) if diagnostic else result == ""
+
+
+def test_charging_policy_requires_admin_for_local_and_seatless_requests():
+    from pathlib import Path
+    from xml.etree import ElementTree
+
+    from karbaal_guardian.identity import APPLICATION_ID
+
+    directory = Path(__file__).resolve().parents[1] / "packaging/fedora/systemd"
+    policy = ElementTree.parse(directory / f"{APPLICATION_ID}.policy")
+    action = policy.find(f"./action[@id='{APPLICATION_ID}.manage-charging']")
+    assert action is not None
+    assert action.findtext("defaults/allow_active") == "auth_admin"
+    assert action.findtext("defaults/allow_any") == "auth_admin"
+    assert action.findtext("defaults/allow_inactive") == "no"
