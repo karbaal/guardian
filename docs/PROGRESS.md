@@ -240,7 +240,15 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   was denied for Balanced and Travel, and Desk verified the existing 60%
   limit without a write. While on AC above the limit, the battery reported
   idle or discharge and its measured energy did not increase.
-- [ ] Install release 12 after explicit approval and verify the installed
-  desktop entry and profile switching.
+- [x] Install the approved release 12, verify package files, preserve saved
+  preferences, and close the previous GTK process. Launch a new process
+  from the installed desktop entry and run all four installed CLI commands.
+- [x] Exercise the installed GTK application with disposable preferences
+  and real AC telemetry. Selecting Balanced and Travel invoked the charger
+  authorization path and displayed denial from the remote session. Desk
+  verified the existing 60% driver limit. The regular desktop instance
+  also displayed a live Travel denial and the unchanged limit.
+- [ ] Observe the complete Desk, Balanced and Travel sequence initiated by
+  the user in the installed application.
 - [ ] Verify authorized limit changes and resulting AC charge behavior in
   an active local GNOME session.
