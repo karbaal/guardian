@@ -7,7 +7,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, Gtk  # noqa: E402
 
 from .core import Report  # noqa: E402
 from .fedora import Fedora  # noqa: E402
@@ -135,6 +135,15 @@ class GuardianApplication(Adw.Application):
     def __init__(self, monitor: Monitor | None = None) -> None:
         super().__init__(application_id=APPLICATION_ID)
         self.monitor = monitor or Monitor(Fedora())
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", self._quit)
+        self.add_action(quit_action)
+        self.set_accels_for_action("app.quit", ["<Primary>q"])
+
+    def _quit(self, *args) -> None:
+        if window := self.get_active_window():
+            window.close()
+        self.quit()
 
     def do_activate(self) -> None:
         window = self.get_active_window() or GuardianWindow(self, self.monitor)

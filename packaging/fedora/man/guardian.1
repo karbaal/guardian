@@ -1,0 +1,25 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH GUARDIAN 1
+.SH NAME
+guardian \- read Fedora battery status
+.SH SYNOPSIS
+.B guardian
+.RB { status | "battery info" | diagnose | "charge status" }
+.SH DESCRIPTION
+Guardian reads UPower and the Linux power supply class and prints battery
+measurements, estimated health, and threshold evidence.
+.SH COMMANDS
+.TP
+.B status
+Show a battery and external power summary.
+.TP
+.B battery info
+Show capacity, cycle count, energy, power, and estimated health.
+.TP
+.B diagnose
+Show measurements, capability evidence, and source errors.
+.TP
+.B charge status
+Show configured and observed threshold values and capability states.
+.SH SEE ALSO
+.BR guardian-gtk (1)

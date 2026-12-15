@@ -4,6 +4,7 @@ Release:        %{?guardian_release}%{!?guardian_release:1}%{?dist}
 Summary:        Read-only battery monitoring for Fedora
 
 License:        GPL-3.0-or-later
+URL:            https://github.com/Karbaal
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
@@ -44,6 +45,8 @@ install -Dpm0644 data/%{app_id}.metainfo.xml \
 install -Dpm0644 data/%{app_id}.svg \
     %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 
+install -Dpm0644 -t %{buildroot}%{_mandir}/man1 packaging/fedora/man/*.1
+
 %check
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 %pytest -q --ignore=tests/test_ui.py
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
@@ -57,3 +60,9 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%{_mandir}/man1/guardian.1*
+%{_mandir}/man1/guardian-gtk.1*
+
+%changelog
+* Tue Dec 15 2026 Karbaal - 0.1.0-1
+- Package the read-only Guardian desktop application and CLI.

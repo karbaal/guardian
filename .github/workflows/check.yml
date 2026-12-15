@@ -11,6 +11,8 @@ jobs:
     container: registry.fedoraproject.org/fedora:45
     env:
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      GSK_RENDERER: cairo
+      GTK_A11Y: none
     steps:
       - name: Install Fedora build tools
         run: >-
@@ -33,5 +35,5 @@ jobs:
         run: |
           packaging/fedora/build.sh /tmp/guardian-rpm-1 HEAD 1
           packaging/fedora/build.sh /tmp/guardian-rpm-2 HEAD 2
-          rpmlint /tmp/guardian-rpm-2/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/SRPMS/*.rpm
+          rpmlint -r packaging/fedora/karbaal-guardian.rpmlintrc /tmp/guardian-rpm-2/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/SRPMS/*.rpm
           packaging/fedora/test-lifecycle.sh /tmp/guardian-rpm-1/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/RPMS/noarch/*.rpm
