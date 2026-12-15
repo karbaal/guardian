@@ -9,8 +9,31 @@
 - [x] Shared live monitoring and headless CLI.
 - [x] GTK application and live Fedora verification.
 - [x] Desktop entry, icon and AppStream metadata.
-- [ ] Fedora RPM spec, RPM and SRPM builds.
-- [ ] Isolated RPM installation, upgrade and removal.
+- [x] Fedora RPM spec, RPM and SRPM builds.
+- [x] Isolated RPM installation, upgrade and removal.
 - [x] Contributor, security and release preparation.
 - [x] GitHub CI, COPR and future distribution documentation.
-- [ ] Final local readiness review.
+- [x] Final local readiness review.
+
+## Local verification
+
+- The development wheel installed in a fresh system-Python virtual environment.
+  The four CLI commands ran headlessly against the Fedora 45 laptop. The native
+  desktop launched on GNOME.
+- The 15-test suite passed on GNOME and under Xvfb in the rootless Fedora build
+  environment. Ruff and mypy passed.
+- The rootless Fedora build produced two noarch RPMs and source RPMs from
+  commit `ac35132`. Both release builds used identical source archives.
+  Artifacts and checksums are in the ignored `dist/fedora/` directory.
+- A separate rootless Fedora container resolved the runtime dependencies,
+  installed release 1, upgraded to release 2, verified package contents,
+  launched the desktop entry and direct desktop executable, and removed the
+  package. Desktop entry and AppStream validation passed.
+- RPM lint reported zero errors with its documented Libadwaita filter.
+  Remaining warnings covered the local Source0, build container locale and
+  the synthetic upgrade release number. AppStream reported pedantic items
+  for the provisional mixed-case ID and missing public release history.
+
+Public readiness still depends on identity verification, a confirmed private
+security contact and distribution approval. GitHub Actions and COPR are
+prepared locally. Fedora 45 x86_64 is the verified environment.

@@ -9,10 +9,15 @@ environment package list.
 From a checkout, run `packaging/fedora/build.sh /tmp/guardian-rpm HEAD 1`.
 The script archives the selected commit and builds the binary RPM and SRPM.
 Use a higher RPM release for a local upgrade fixture. Inspect dependencies with
-`rpm -qpR`, contents with `rpm -qpl` and lint with `rpmlint`.
+`rpm -qpR`, contents with `rpm -qpl` and lint using the repository’s RPM lint configuration.
 
 Run `packaging/fedora/test-lifecycle.sh OLD_RPM NEW_RPM` inside a disposable
 Fedora test environment. It uses DNF for dependency resolution and checks
 installation, upgrade, CLI and desktop entry points, metadata and removal.
 
 [Fedora Packaging Guidelines](https://docs.fedoraproject.org/en-US/packaging-guidelines/)
+
+Use `rpmlint -r packaging/fedora/karbaal-guardian.rpmlintrc RPM SRPM`.
+The configuration handles Libadwaita's explicit dependency because Guardian
+loads it through GObject introspection. A local Source0 archive is expected
+during release preparation. Set the verified upstream source URL at publication.
