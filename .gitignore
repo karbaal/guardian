@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.*_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.rpm
+*.tar.gz
+.env
+.env.*
+*.pem
+*.key
+diagnostic*
