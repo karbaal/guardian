@@ -42,9 +42,9 @@ profile and its limits are saved independently of simulation.
 Select **Desk**, **Balanced**, **Travel**, or a custom profile in **Protection**
 to apply its charge limit. If the driver already reports the requested limit,
 Guardian verifies it without a write. If administrator authentication is
-required, select **Authorize and Apply** in Protection or Dashboard and
-complete the GNOME system prompt. Fedora's shipped policy allows the prompt in
-active local sessions. Remote administration depends on the system policy and
+required, complete the GNOME system prompt when selecting the profile.
+After cancellation, use **Authorize and Apply** to retry. The packaged
+policy allows prompts in active local sessions. Remote access depends on policy and
 an available authentication agent. The Protection page and Dashboard show the
 request outcome alongside the driver readback. Use **Apply Charge Limit** to
 retry or reconcile a changed threshold. Opening Guardian restores the saved selection.

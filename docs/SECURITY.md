@@ -15,8 +15,10 @@ policy requires administrator authentication for active local sessions and
 denies requests in other session classes. On denial, the service uses logind
 session information for diagnostics only. System policies that permit remote
 administration still go through the same sender validation and Polkit check.
-Profile selection asks Polkit without interaction. **Authorize and Apply**
-explicitly allows a prompt through the session's system authentication agent.
+Explicit profile changes and retries use interactive Apply when the driver
+needs a change. The service passes AllowUserInteraction to Polkit. The
+noninteractive method remains available for older clients. Startup and
+periodic status reads never request authentication.
 The service checks the original sender UID again after authorization before a
 write. Guardian runs as the signed-in user and GNOME handles credentials. Automatic
 charging restoration is limited to the verified pre-override state authorized

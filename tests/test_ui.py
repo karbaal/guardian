@@ -519,9 +519,9 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
         index = next(i for i, profile in enumerate(library.profiles) if profile.id == profile_id)
         window.profile_picker.cards[index].set_active(True)
 
-    def requested_limit(maximum, method_name="ApplyNonInteractive"):
+    def requested_limit(maximum):
         method, args, complete = operations.pop()
-        assert (method, args) == (method_name, (maximum,))
+        assert (method, args) == ("Apply", (maximum,))
         return complete
 
     try:
@@ -532,7 +532,7 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
         assert "Charging change pending" in controls.status.get_subtitle()
         assert "Driver reports 60%" in controls.status.get_subtitle()
         complete = requested_limit(100)
-        assert "Checking charging authorization" in controls.message.get_title()
+        assert "Waiting for charging authorization" in controls.message.get_title()
 
         select("balanced")
         assert window.profile_picker.selected.id == "travel"
@@ -547,6 +547,7 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
             error = Gio.DBusError.new_for_dbus_error(code.dbus_name, "technical detail")
             complete(None, error)
             assert hint in controls.message.get_title()
+            assert "Selected limit applied" not in controls.status.get_subtitle()
             assert "GDBus" not in controls.message.get_title()
             assert code.dbus_name in window.charging_diagnostic_row.get_subtitle()
             assert "technical detail" in window.charging_diagnostic_row.get_subtitle()
@@ -554,7 +555,7 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
             assert "Driver reports 60%" in controls.status.get_subtitle()
             assert controls.apply.get_label() == "Authorize and Apply"
             controls.apply.emit("clicked")
-            complete = requested_limit(100, "Apply")
+            complete = requested_limit(100)
             assert "Waiting for charging authorization" in controls.message.get_title()
 
         for code, hint in (
@@ -563,6 +564,7 @@ def test_live_profile_selection_applies_and_verifies_limit(tmp_path):
         ):
             complete(None, Gio.DBusError.new_for_dbus_error(code.dbus_name, "test"))
             assert hint in controls.message.get_title()
+            assert "Selected limit applied" not in controls.status.get_subtitle()
             assert controls.apply.get_label() == "Apply Charge Limit"
             controls.apply.emit("clicked")
             complete = requested_limit(100)
@@ -646,7 +648,7 @@ def test_profile_activation_does_not_skip_apply_using_stale_preflight_readback()
         assert method == "GetStatus"
         fresh(({"limit": "Supported", "end": 60, "override": ""},), None)
         method, args, _ = calls.pop()
-        assert (method, args) == ("ApplyNonInteractive", (80,))
+        assert (method, args) == ("Apply", (80,))
         assert "Charging change pending" in controls.status.get_subtitle()
     finally:
         controls.close()

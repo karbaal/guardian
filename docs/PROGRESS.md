@@ -283,3 +283,21 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   on AC. The battery reported idle or brief discharge during observation.
 - [ ] Authenticate through GNOME and verify a hardware threshold change and
   restoration using the installed application.
+
+## Profile authorization investigation after release 13
+
+- [x] Verify installed RPM files, desktop launcher, D-Bus activation, service,
+  registered action and journal. The local GNOME launch used ApplyNonInteractive.
+  Polkit returned a challenge and the client never requested interaction.
+  The recorded policy-blocked response came from a separate remote request.
+- [x] Reproduce the wrong method in two GTK tests. Switch selection and retries
+  to Apply. Cover denied and cancelled requests and independent driver readback.
+- [x] Check the corrected GTK controls against the installed service. The bus
+  resolved the unique sender to the GTK process and UID. Travel requested
+  Apply(100). The installed seatless policy denied interaction immediately.
+  GTK showed failure and the driver remained at 60%. A separate probe compared
+  both actions on one connection. GNOME Users reached an administrator
+  challenge and Polkit logged the cancelled interactive attempt.
+- [ ] Verify the Guardian dialog, cancellation, authenticated Travel readback
+  at 100%, charging on AC, and authenticated Desk restoration to 60% before
+  releasing another RPM.

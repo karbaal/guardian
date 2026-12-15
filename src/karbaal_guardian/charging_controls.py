@@ -63,7 +63,6 @@ class SimulatedCharger:
 
 class ChargingRequest(Enum):
     CHECKING_LIMIT = auto()
-    CHECKING_AUTHORIZATION = auto()
     AUTHORIZING = auto()
     VERIFYING = auto()
 
@@ -90,7 +89,6 @@ class ChargingControls(Adw.PreferencesGroup):
         self.status_error = ""
         self.request: ChargingRequest | None = None
         self.authorization_required = False
-        self.interactive_limit = False
         self.expected_readback: dict[str, int | str | bool] = {}
         self.live_reading = False
         self.live_read_again = False
@@ -415,9 +413,9 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _apply_live(self, _button) -> None:
         if self.apply.get_sensitive():
-            self._apply_profile_limit(interactive=self.authorization_required)
+            self._apply_profile_limit()
 
-    def _apply_profile_limit(self, *, interactive: bool = False) -> None:
+    def _apply_profile_limit(self) -> None:
         if self.live_call is None or self.live_busy:
             return
         self.expected_readback = {
@@ -426,7 +424,6 @@ class ChargingControls(Adw.PreferencesGroup):
             "override": "",
         }
         self.live_error = ""
-        self.interactive_limit = interactive
         self.request = ChargingRequest.CHECKING_LIMIT
         self._refresh()
         self._read_after_request()
@@ -444,8 +441,7 @@ class ChargingControls(Adw.PreferencesGroup):
                 "Guardian cannot verify charge limit control. Check Hardware Diagnostics."
             )
         elif override or data.get("end") != limit:
-            method = "Apply" if self.interactive_limit else "ApplyNonInteractive"
-            self._send_live_operation(method, GLib.Variant("(u)", (limit,)))
+            self._send_live_operation("Apply", GLib.Variant("(u)", (limit,)))
             return
         else:
             self.authorization_required = False
@@ -462,11 +458,7 @@ class ChargingControls(Adw.PreferencesGroup):
 
     def _send_live_operation(self, method: str, argument) -> None:
         assert self.live_call is not None
-        self.request = (
-            ChargingRequest.CHECKING_AUTHORIZATION
-            if method == "ApplyNonInteractive"
-            else ChargingRequest.AUTHORIZING
-        )
+        self.request = ChargingRequest.AUTHORIZING
         self._refresh()
         self.live_call(
             method, argument, lambda _response, error: self._live_complete(method, error)
@@ -477,12 +469,13 @@ class ChargingControls(Adw.PreferencesGroup):
             return
         self.request = ChargingRequest.VERIFYING
         name = Gio.DBusError.get_remote_error(error) if error is not None else None
-        if method in ("Apply", "ApplyNonInteractive"):
+        if method == "Apply":
             self.authorization_required = name in {
                 ChargeBusError.REQUIRED.dbus_name,
                 ChargeBusError.CANCELLED.dbus_name,
                 ChargeBusError.NO_AGENT.dbus_name,
-            } or (method == "Apply" and name == ChargeBusError.DENIED.dbus_name)
+                ChargeBusError.DENIED.dbus_name,
+            }
         if error is not None:
             self.last_operation_error = f"{method}: {error}"
             LOG.warning("Charging operation failed: %s", self.last_operation_error)
@@ -558,8 +551,6 @@ class ChargingControls(Adw.PreferencesGroup):
         details = self.live_error
         if self.request is ChargingRequest.CHECKING_LIMIT:
             details = _("Checking the current driver limit…")
-        elif self.request is ChargingRequest.CHECKING_AUTHORIZATION:
-            details = _("Checking charging authorization…")
         elif self.request is ChargingRequest.AUTHORIZING:
             details = _("Waiting for charging authorization and readback…")
         elif self.request is ChargingRequest.VERIFYING:
