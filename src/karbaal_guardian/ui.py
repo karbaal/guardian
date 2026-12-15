@@ -13,18 +13,25 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, LowBatteryAlerts  # noqa: E402
+from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD, WarningPolicy  # noqa: E402
 from .charging_controls import ChargingControls  # noqa: E402
 from .core import Battery, Report, Source  # noqa: E402
 from .dashboard import DASHBOARD_CSS, BatterySummary  # noqa: E402
 from .fedora import Fedora  # noqa: E402
 from .identity import APPLICATION_ID  # noqa: E402
 from .live import LiveMonitor  # noqa: E402
-from .preferences import load_threshold, preference_path, save_threshold  # noqa: E402
+from .preferences import (  # noqa: E402
+    load_acknowledgment,
+    load_threshold,
+    preference_path,
+    save_acknowledgment,
+    save_threshold,
+)
 from .presentation import external, metric_rows, threshold_rows  # noqa: E402
 from .profiles import PROFILE_CSS, ProfilePicker  # noqa: E402
-from .protection import ChargingMode  # noqa: E402
+from .protection import ChargingMode, PowerAction  # noqa: E402
 from .services import Monitor  # noqa: E402
+from .warning import ACKNOWLEDGMENTS, ACTION_LABELS, WarningController  # noqa: E402
 
 LOG = logging.getLogger(__name__)
 
@@ -52,7 +59,15 @@ class GuardianWindow(Adw.ApplicationWindow):
             if self.simulation
             else load_threshold(self.preference_file)
         )
-        self.alert_policy = LowBatteryAlerts()
+        self.acknowledgment = (
+            load_acknowledgment(self.preference_file) if not self.simulation else None
+        )
+        self.warning = WarningController(
+            self,
+            self._send_notification,
+            self._withdraw_notification,
+            self._simulate_power_action if self.simulation else None,
+        )
         self.stack = Adw.ViewStack()
         toolbar = Adw.ToolbarView(content=self.stack)
         header = Adw.HeaderBar()
@@ -76,7 +91,8 @@ class GuardianWindow(Adw.ApplicationWindow):
             title = _("Guardian")
         self.bottom_switcher = Adw.ViewSwitcherBar(stack=self.stack)
         toolbar.add_bottom_bar(self.bottom_switcher)
-        self.set_content(toolbar)
+        self.toasts = Adw.ToastOverlay(child=toolbar)
+        self.set_content(self.toasts)
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 600sp"))
         breakpoint.add_setter(self.bottom_switcher, "reveal", True)
         breakpoint.add_setter(header, "title-widget", Adw.WindowTitle(title=title))
@@ -135,7 +151,10 @@ class GuardianWindow(Adw.ApplicationWindow):
     def _build_settings(self) -> None:
         group = Adw.PreferencesGroup()
         if self.live is not None:
-            pause = Adw.SwitchRow(title=_("Pause automatic updates"))
+            pause = Adw.SwitchRow(
+                title=_("Pause automatic updates"),
+                subtitle=_("Guardian still checks external power while a warning is pending."),
+            )
             pause.connect("notify::active", self._pause_updates)
             group.add(pause)
         diagnostics = Adw.ButtonRow(title=_("Hardware Diagnostics"))
@@ -212,6 +231,18 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.alert_threshold.set_visible(not self.simulation)
         self.alert_threshold.connect("notify::value", self._threshold_changed)
         group.add(self.alert_threshold)
+        if self.acknowledgment is not None:
+            acknowledgment = Adw.ComboRow(
+                title=_("Acknowledgment"),
+                model=Gtk.StringList.new(list(ACKNOWLEDGMENTS.values())),
+                selected=list(ACKNOWLEDGMENTS).index(self.acknowledgment),
+            )
+            acknowledgment.connect("notify::selected", self._acknowledgment_changed)
+            group.add(acknowledgment)
+        else:
+            preview = Adw.ButtonRow(title=_("Preview Low-Battery Warning"))
+            preview.connect("activated", self._preview_warning)
+            group.add(preview)
         self.test_notification = Adw.ButtonRow(title=_("Test Notification"))
         self.test_notification.connect("activated", self._test_notification)
         group.add(self.test_notification)
@@ -219,6 +250,33 @@ class GuardianWindow(Adw.ApplicationWindow):
         self.preference_error.set_visible(False)
         group.add(self.preference_error)
         self.pages["protection"].add(group)
+
+    def _acknowledgment_changed(self, row, _) -> None:
+        self.acknowledgment = list(ACKNOWLEDGMENTS)[row.get_selected()]
+        try:
+            save_acknowledgment(self.preference_file, self.acknowledgment)
+        except OSError:
+            LOG.warning("acknowledgment_save_failed", exc_info=True)
+            self.preference_error.set_visible(True)
+        else:
+            self.preference_error.set_visible(False)
+        self._check_alerts(self.report)
+
+    def _preview_warning(self, _row) -> None:
+        if not self.profile_picker.selected.notifications:
+            self.toasts.add_toast(
+                Adw.Toast(title=_("Enable low-battery notifications in this profile."))
+            )
+            return
+        self.warning.clear()
+        self.setting_preview = True
+        self.simulated_preview.set_selected(DashboardPreview.MANUAL)
+        self.simulated_state.set_selected(0)
+        self.simulated_charge.set_value(min(self.threshold, 20))
+        self.simulated_ac.set_active(False)
+        self.simulated_unavailable.set_active(False)
+        self.setting_preview = False
+        self._simulate()
 
     def _threshold_changed(self, row, _) -> None:
         self.threshold = round(row.get_value())
@@ -377,14 +435,31 @@ class GuardianWindow(Adw.ApplicationWindow):
             )
         )
 
-    def _send_notification(self, identifier: str, title: str, body: str) -> None:
+    def _send_notification(
+        self, identifier: str, title: str, body: str, show_warning: bool = False
+    ) -> None:
         if self.simulation:
             identifier = f"simulation-{identifier}"
             title = _("Simulation: %(title)s") % {"title": title}
         notification = Gio.Notification.new(title)
         notification.set_body(body)
         notification.set_icon(Gio.ThemedIcon.new("battery-low-symbolic"))
+        if show_warning and not self.simulation:
+            notification.set_default_action("app.show-low-battery-warning")
         self.get_application().send_notification(identifier, notification)
+
+    def _withdraw_notification(self, identifier: str) -> None:
+        if self.simulation:
+            identifier = f"simulation-{identifier}"
+        self.get_application().withdraw_notification(identifier)
+
+    def _simulate_power_action(self, action: PowerAction, automatic: bool) -> None:
+        message = (
+            _("Simulated countdown action: %(action)s")
+            if automatic
+            else _("Simulated action: %(action)s")
+        )
+        self.toasts.add_toast(Adw.Toast(title=message % {"action": ACTION_LABELS[action]}))
 
     def _test_notification(self, _row) -> None:
         self._send_notification(
@@ -393,27 +468,35 @@ class GuardianWindow(Adw.ApplicationWindow):
             _("Low-battery alert threshold: %(threshold)s%%.") % {"threshold": self.threshold},
         )
 
-    def _check_alerts(self, report: Report) -> None:
-        if self.simulation and not self.profile_picker.selected.notifications:
-            self.alert_policy.notified.clear()
+    def _check_alerts(self, report: Report | None) -> None:
+        profile = self.profile_picker.selected
+        if self.simulation:
+            policy = WarningPolicy(
+                _(profile.name),
+                self.threshold,
+                profile.acknowledgment,
+                profile.action,
+                profile.timeout,
+                profile.automatic_fallback,
+            )
+        elif self.acknowledgment is not None:
+            policy = WarningPolicy(
+                _("Live notification settings"), self.threshold, self.acknowledgment
+            )
+        else:
             return
-        for name, remaining in self.alert_policy.update(report, self.threshold):
-            self._send_notification(
-                f"low-battery-{name}",
-                _("Low battery"),
-                _("%(battery)s has %(remaining)s charge remaining.")
-                % {
-                    "battery": name,
-                    "remaining": f"{remaining:.0f}%",
-                },
+        self.warning.update(report, policy, enabled=not self.simulation or profile.notifications)
+        if self.live is not None:
+            self.live.warning_pending = (
+                self.warning.state.active and not self.warning.state.acknowledged
             )
 
     def _publish_report(self, report: Report | None) -> None:
-        if report is not None:
-            self._check_alerts(report)
+        self._check_alerts(report)
         self.render(report)
 
     def _close(self, *args) -> bool:
+        self.warning.clear()
         self.charging_controls.close()
         if self.simulation_refresh:
             GLib.source_remove(self.simulation_refresh)
@@ -569,7 +652,14 @@ class GuardianApplication(Adw.Application):
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", self._quit)
         self.add_action(quit_action)
+        warning_action = Gio.SimpleAction.new("show-low-battery-warning", None)
+        warning_action.connect("activate", self._show_warning)
+        self.add_action(warning_action)
         self.set_accels_for_action("app.quit", ["<Primary>q"])
+
+    def _show_warning(self, *_args) -> None:
+        if isinstance(window := self.get_active_window(), GuardianWindow):
+            window.warning.present()
 
     def _quit(self, *args) -> None:
         if window := self.get_active_window():

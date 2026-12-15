@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .alerts import DEFAULT_LOW_BATTERY_THRESHOLD
+from .protection import AcknowledgmentMode
 
 LOG = logging.getLogger(__name__)
 
@@ -34,8 +35,29 @@ def load_threshold(path: Path) -> int:
     return DEFAULT_LOW_BATTERY_THRESHOLD
 
 
+def _settings(path: Path) -> dict:
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def load_acknowledgment(path: Path) -> AcknowledgmentMode:
+    try:
+        return AcknowledgmentMode(
+            _settings(path).get("acknowledgment", AcknowledgmentMode.PERSISTENT)
+        )
+    except (OSError, ValueError):
+        return AcknowledgmentMode.PERSISTENT
+
+
+def save_acknowledgment(path: Path, mode: AcknowledgmentMode) -> None:
+    write_json(path, {**_settings(path), "acknowledgment": mode})
+
+
 def save_threshold(path: Path, value: int) -> None:
-    write_json(path, {"low_battery_threshold": value})
+    write_json(path, {**_settings(path), "low_battery_threshold": value})
 
 
 def write_json(path: Path, payload: dict) -> None:

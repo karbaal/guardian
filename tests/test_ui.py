@@ -111,6 +111,17 @@ def test_live_monitor_coalesces_events_and_stops():
         monitor._changed()
         assert monitor.timer == 0
         assert not monitor.running
+        monitor.warning_pending = True
+        monitor._changed()
+        deadline = monotonic() + 2
+        while len(updates) < 3 and monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            sleep(0.01)
+        assert len(updates) == 3
+        assert monitor.timer
+        monitor.warning_pending = False
+        monitor.set_paused(True)
+        assert monitor.timer == 0
     finally:
         monitor.close()
     assert monitor.refresh() is False
@@ -145,7 +156,7 @@ def test_simulation_and_native_notifications(tmp_path, monkeypatch):
         assert notifications == []
         window.simulated_charge.set_value(20)
         assert [identifier for identifier, _ in notifications] == [
-            "simulation-low-battery-Simulated battery",
+            "simulation-low-battery",
         ]
         assert isinstance(notifications[0][1], Gio.Notification)
         window.simulated_charge.set_value(19)

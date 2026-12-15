@@ -38,18 +38,22 @@ from the Dashboard. The preview library is separate from the real notification
 preference. Use the [simulator](docs/DEVELOPMENT.md#battery-notification-simulation)
 to try these controls and the seven Dashboard states.
 
-## Low-battery notifications
+## Low-battery alerts
 
-In the desktop app, open **Protection → Low-battery notifications**. Guardian
-alerts at 20% by default while a battery is discharging and external power
-is not reported connected. Set a different percentage there, or click
-**Test Notification** to send a sample GNOME notification. The threshold
-is saved in your user preferences. Notifications run while Guardian is open.
-The Protection page marks charge limit management, automatic power actions,
-and background monitoring as unavailable.
+Open **Protection → Low-battery notifications** to change the live warning
+threshold or acknowledgment mode. The simulator configures these per
+profile in the profile editor. The warning threshold defaults to 20%.
 
-Each battery alerts once per discharge episode. A reading above the threshold
-or a connection to external power starts a new episode. If Guardian opens while
-the battery is already low and discharging, it can alert on the first reading.
+- **Standard** sends a native GNOME notification.
+- **Persistent**, the default, adds a warning window. Choose **Continue
+  Working** or **Snooze for 5 Minutes** to dismiss it.
+- **Strict** requires typing `CONTINUE` before either dismissal. A protective
+  action chosen explicitly in the simulator can proceed without the phrase.
 
-See [Development](docs/DEVELOPMENT.md) for the battery simulation.
+Guardian shows one warning per low-battery episode while the app is open.
+External power cancels the warning and any countdown. Snoozing or continuing
+also cancels the countdown. The simulator previews actions such as hibernation
+and their optional countdowns. The live app presents alerts only.
+
+See [Development](docs/DEVELOPMENT.md#battery-notification-simulation) to
+preview a warning.

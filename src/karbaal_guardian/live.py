@@ -23,6 +23,7 @@ class LiveMonitor:
         self.running = False
         self.pending = False
         self.paused = False
+        self.warning_pending = False
         self.closed = False
         self.timer = 0
         self.bus: Any = None
@@ -65,7 +66,7 @@ class LiveMonitor:
             )
 
     def _changed(self, *args) -> None:
-        if not self.paused:
+        if not self.paused or self.warning_pending:
             self.refresh()
 
     def refresh(self) -> bool:
@@ -95,7 +96,7 @@ class LiveMonitor:
         if self.pending:
             self.pending = False
             self.refresh()
-        elif not self.paused:
+        elif not self.paused or self.warning_pending:
             interval = 15 if report is None or Source.UPOWER in report.issues else 60
             self.timer = GLib.timeout_add_seconds(interval, self._timeout)
         return False
@@ -106,7 +107,7 @@ class LiveMonitor:
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
-        if self.timer and paused:
+        if self.timer and paused and not self.warning_pending:
             GLib.source_remove(self.timer)
             self.timer = 0
         if not paused:

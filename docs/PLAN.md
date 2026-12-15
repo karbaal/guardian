@@ -137,6 +137,14 @@ replay an override or report that the profile was restored based solely on a
 saved record. A failed restoration remains visible and available for explicit
 retry. Do not keep retrying automatically after a mismatched readback.
 
+Low-battery events use a per-profile acknowledgment mode. Standard uses
+a shell notification. Persistent and Strict use a nonmodal warning window
+with an actionable notification. Strict gates dismissal only, so a user
+can always choose a configured action without typing. The compositor controls
+focus and stacking. Do not use global hooks, grabs or overlays. The foreground
+app groups alerts by episode and cancels pending action on AC, uncertain power
+telemetry, profile changes, acknowledgment, or snooze.
+
 Later protective actions require separate authorization and an availability
 check at dispatch. Default to notification only and cancel on timeout. Honor
 automatic fallback only when explicitly enabled for an available action.

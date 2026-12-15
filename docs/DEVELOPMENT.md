@@ -32,6 +32,16 @@ Disconnect simulated AC to start a new discharge episode. Change the simulated
 state to exercise charging, full and idle cases. Use **Protection → Test
 Notification** to verify desktop delivery independently of battery state.
 
+In the profile editor, set **Acknowledgment** to Standard, Persistent, or
+Strict. Click **Protection → Preview Low-Battery Warning** to trigger the
+selected mode on synthetic readings. While a persistent warning is open,
+toggle simulated AC in Settings to verify cancellation. In Strict mode type
+`CONTINUE` before using **Continue Working** or **Snooze for 5 Minutes**.
+Select an action and explicitly allow it after timeout in the simulator
+profile to show the countdown. **Cancel Automatic Action** stops the
+countdown and leaves the warning open. Any action dispatch is reported with a
+simulation toast.
+
 For profile review, open **Protection** and select Desk, Balanced, Travel, or
 Custom. Use **Edit Selected Profile** or **New Profile** to edit thresholds, icons,
 notifications and simulated protective options. The preview profiles and

@@ -71,3 +71,22 @@ def test_overrides_are_transient_and_have_explicit_return_conditions():
     assert paused.expired(ac=False, percentage=None, now=0)
     assert not paused.expired(ac=None, percentage=None, now=0)
     assert library.active.maximum == 60
+
+
+def test_profile_file_without_mode_uses_persistent_acknowledgment(tmp_path):
+    import json
+
+    from karbaal_guardian.protection import AcknowledgmentMode
+
+    path = tmp_path / "simulation-profiles.json"
+    defaults = ProfileLibrary()
+    save_profiles(path, defaults, expected=defaults)
+    legacy = json.loads(path.read_text())
+    for profile in legacy["profiles"]:
+        del profile["acknowledgment"]
+    path.write_text(json.dumps(legacy))
+    assert load_profiles(path).active.acknowledgment is AcknowledgmentMode.PERSISTENT
+
+    updated = defaults.save(replace(defaults.active, acknowledgment=AcknowledgmentMode.STRICT))
+    save_profiles(path, updated, expected=defaults)
+    assert load_profiles(path) == updated

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Standard, Persistent, and Strict low-battery acknowledgment modes with
+  a dedicated warning window and simulated protective-action countdown.
 - Add a persistent simulator profile library, native profile editor, and
   temporary charging overrides with simulated readback.
 - Preview four protection profiles and seven Dashboard battery states without

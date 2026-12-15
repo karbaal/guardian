@@ -90,3 +90,12 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Verify all 28 tests on Fedora GNOME. Build release 5 from `0f71ae4`
   and verify the upgrade, packaged GTK tests, and launcher in rootless Fedora.
 - [ ] User review before any real charging or power-action backend is enabled.
+
+## Low-battery acknowledgment
+
+- [x] Add Standard, Persistent, and Strict acknowledgment to live defaults and
+  simulator profiles. Migrate older preferences and profiles to Persistent.
+- [x] Verify one warning per episode, explicit dismissals, snooze, AC
+  cancellation, simulated countdown and explicit action without phrase entry.
+- [x] Verify the warning window is nonmodal on GNOME Wayland.
+- [ ] Authorize and validate live power-action integration separately.

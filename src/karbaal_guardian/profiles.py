@@ -10,7 +10,8 @@ from uuid import uuid4
 from gi.repository import Adw, GObject, Gtk
 
 from .profile_store import ProfileConflict, load_profiles, save_profiles
-from .protection import PROFILE_ICONS, PowerAction, Profile, ProfileLibrary
+from .protection import PROFILE_ICONS, AcknowledgmentMode, PowerAction, Profile, ProfileLibrary
+from .warning import ACKNOWLEDGMENTS
 
 LOG = logging.getLogger(__name__)
 
@@ -262,6 +263,12 @@ class ProfileEditor(Adw.Window):
             title=_("Low-battery notifications"), active=profile.notifications
         )
         basics.add(self.notify)
+        self.acknowledgment = Adw.ComboRow(
+            title=_("Acknowledgment"),
+            model=Gtk.StringList.new(list(ACKNOWLEDGMENTS.values())),
+            selected=list(ACKNOWLEDGMENTS).index(profile.acknowledgment),
+        )
+        basics.add(self.acknowledgment)
         self.error = Adw.ActionRow(visible=False, use_markup=False)
         basics.add(self.error)
         page.add(basics)
@@ -289,6 +296,8 @@ class ProfileEditor(Adw.Window):
         advanced_group.add(advanced)
         page.add(advanced_group)
         self.action.connect("notify::selected", self._action_changed)
+        self.acknowledgment.connect("notify::selected", self._action_changed)
+        self.notify.connect("notify::active", self._action_changed)
         self._set_action_sensitivity()
 
         if existing:
@@ -318,7 +327,14 @@ class ProfileEditor(Adw.Window):
         return row
 
     def _set_action_sensitivity(self) -> None:
-        available = self.action.get_selected() != 0
+        mode = list(ACKNOWLEDGMENTS)[self.acknowledgment.get_selected()]
+        available = (
+            self.notify.get_active()
+            and self.action.get_selected() != 0
+            and mode is not AcknowledgmentMode.STANDARD
+        )
+        if not available:
+            self.fallback.set_active(False)
         self.timeout.set_sensitive(available)
         self.fallback.set_sensitive(available)
 
@@ -337,7 +353,8 @@ class ProfileEditor(Adw.Window):
             notifications=self.notify.get_active(),
             action=action,
             timeout=round(self.timeout.get_value()),
-            automatic_fallback=self.fallback.get_active() and action is not PowerAction.NOTIFY,
+            automatic_fallback=self.fallback.get_sensitive() and self.fallback.get_active(),
+            acknowledgment=list(ACKNOWLEDGMENTS)[self.acknowledgment.get_selected()],
         )
 
     def _save(self, _button) -> None:

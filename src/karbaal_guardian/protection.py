@@ -5,6 +5,12 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 
+class AcknowledgmentMode(StrEnum):
+    STANDARD = "standard"
+    PERSISTENT = "persistent"
+    STRICT = "strict"
+
+
 class PowerAction(StrEnum):
     NOTIFY = "notification"
     HIBERNATE = "hibernate"
@@ -24,6 +30,7 @@ class Profile:
     action: PowerAction = PowerAction.NOTIFY
     timeout: int = 30
     automatic_fallback: bool = False
+    acknowledgment: AcknowledgmentMode = AcknowledgmentMode.PERSISTENT
 
 
 BUILT_INS = (

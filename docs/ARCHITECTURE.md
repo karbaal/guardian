@@ -14,7 +14,8 @@ alongside capability evidence and activation state.
 The desktop subscribes to device changes and UPower ownership changes on the
 system bus. One worker collects snapshots, with refresh requests coalesced during
 collection. The GTK thread renders snapshots and schedules reconciliation.
-Automatic updates can be paused for the session in Settings.
+Automatic updates can be paused for the session in Settings. Pending
+warnings keep snapshot collection active so external power can cancel them.
 
 The GTK navigation has Dashboard, Protection and Settings pages. Dashboard
 summaries retain the same widgets during snapshot refreshes and keep available
@@ -23,13 +24,29 @@ the shared threshold and measurement formatting used by the CLI. Measurement
 sources are collapsed on entry. Notes and threshold evidence retain the
 distinction between configured, driver-reported and calculated readings.
 
-The low-battery policy tracks one alert per battery per discharge episode in
-memory. GTK applies the policy to shared snapshots and uses `Gio.Notification`
-for delivery through the desktop shell. Protection hosts the alert settings and
-marks future controls as unavailable. The alert percentage is stored
-under `$XDG_CONFIG_HOME/karbaal-guardian/preferences.json`, with
-`~/.config` as the default configuration root. The development launcher
-injects synthetic snapshots and keeps its preferences in memory.
+The low-battery state machine tracks one unresolved episode across system
+batteries and selects the lowest qualifying discharging reading. The shared
+policy controls eligibility, acknowledgment, snooze, and automatic-action
+cancellation. GTK presents a standard notification or a nonmodal, transient
+Libadwaita warning window, plus one notification for discoverability. In the
+live app that notification can reopen the existing window.
+Live settings persist the threshold and acknowledgment mode in
+`$XDG_CONFIG_HOME/karbaal-guardian/preferences.json`, with `~/.config` as the
+default configuration root. Profiles in the simulator persist their own mode.
+
+On GNOME Wayland, the compositor decides whether to focus a window. Guardian
+presents a warning once and supports a user-initiated activation from the
+notification. The warning uses ordinary keyboard focus within its own window.
+Window dismissal requests do not acknowledge an active warning. Continue,
+Snooze, or an explicitly selected simulated power action are the response paths.
+Other windows and system input stay available.
+[Wayland XDG activation](https://wayland.app/protocols/xdg-activation-v1)
+
+A countdown is available only in the simulator, only with a configured simulated
+action, a warning-window mode, confirmed unplugged telemetry, and explicit
+timeout opt-in. Loss of telemetry or a policy change cancels it. AC cancels
+the entire episode. Acknowledgment, snooze, or a simulated dispatch ends the
+countdown. The controller has no live power-action adapter.
 
 The profile library and charging policy are platform-independent. The simulator
 saves its profile library and active selection in a versioned JSON file next to

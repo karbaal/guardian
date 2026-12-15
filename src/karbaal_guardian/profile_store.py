@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .preferences import write_json
-from .protection import PROFILE_ICONS, PowerAction, Profile, ProfileLibrary
+from .protection import PROFILE_ICONS, AcknowledgmentMode, PowerAction, Profile, ProfileLibrary
 
 
 def _integer(value: object, minimum: int, maximum: int) -> int:
@@ -48,6 +48,7 @@ def _profile(raw: dict) -> Profile:
         action,
         _integer(raw["timeout"], 5, 600),
         _flag(raw["automatic_fallback"]) and action is not PowerAction.NOTIFY,
+        AcknowledgmentMode(raw.get("acknowledgment", AcknowledgmentMode.PERSISTENT)),
     )
 
 
