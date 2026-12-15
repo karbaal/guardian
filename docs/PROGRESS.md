@@ -110,3 +110,6 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   profile status, and direct charging controls in the Fedora GNOME preview.
 - [x] Verify contextual profile operations, active card indicators, keyboard
   focus, wide light and 360-pixel dark layouts, and simulator-only Developer Mode.
+- [x] Run all 31 tests on Fedora GNOME and smoke-test all CLI commands.
+  Build release 7 from `cdeaca1`, exercise five packaged GTK tests, and
+  verify the desktop launcher after an isolated RPM upgrade.
