@@ -232,5 +232,15 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   creating a live profile, explain charge-limit changes on relevant edits,
   restore notification inputs after a rejected save, and verify pause,
   temporary full charge, and restoration from fresh service status.
-- [ ] Verify native Desk, Balanced and Travel selection on the installed
-  candidate and observe charge behavior on AC after authorized writes.
+- [x] Pass 65 repository tests, seven packaged GTK tests, Ruff and mypy.
+  Build RPM/SRPM release 12 from `36bae33`. Verify digests, the isolated
+  upgrade, preference preservation, launcher, daemon lifecycle and removal.
+- [x] Exercise the release 12 GTK code from the RPM with temporary
+  preferences and the laptop's running charge service. The remote session
+  was denied for Balanced and Travel, and Desk verified the existing 60%
+  limit without a write. While on AC above the limit, the battery reported
+  idle or discharge and its measured energy did not increase.
+- [ ] Install release 12 after explicit approval and verify the installed
+  desktop entry and profile switching.
+- [ ] Verify authorized limit changes and resulting AC charge behavior in
+  an active local GNOME session.
