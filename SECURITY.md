@@ -1,9 +1,10 @@
 # Security reporting
 
-Public distribution is in preparation. A private reporting channel will be
-verified and documented before publication. If you already have a private
-contact with the maintainers, share the affected version, potential impact
-and a minimal reproduction through that channel. Keep vulnerabilities and
-identifying diagnostics out of public issues.
+[Report a vulnerability privately](https://github.com/karbaal/guardian/security/advisories/new)
+through GitHub. Include the affected version, potential impact and a minimal
+reproduction with synthetic data. Please keep vulnerabilities out of public
+issues and pull requests. Remove serial numbers, credentials, paths and
+identifying details from evidence.
 
-See the [security design](docs/SECURITY.md) for Guardian's operating boundaries.
+During the alpha series, security fixes target the newest alpha. Review the
+[security design](docs/SECURITY.md) before enabling background actions.

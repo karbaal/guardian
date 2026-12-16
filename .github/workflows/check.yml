@@ -8,6 +8,7 @@ permissions:
 jobs:
   fedora:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: registry.fedoraproject.org/fedora:45
     env:
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
@@ -19,8 +20,8 @@ jobs:
           dnf -y install git uv python3-devel python3-gobject python3-pyudev
           gtk4 libadwaita upower xorg-x11-server-Xvfb xauth dbus-daemon
           rpm-build rpmlint pyproject-rpm-macros systemd-rpm-macros python3-pytest
-          python3-setuptools python3-wheel desktop-file-utils appstream
-      - uses: actions/checkout@v4
+          python3-setuptools python3-wheel desktop-file-utils appstream polkit hicolor-icon-theme
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Check and test

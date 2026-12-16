@@ -14,7 +14,7 @@ new operations against the original unique system bus sender. The source
 policy requires fresh administrator authentication for active local sessions
 and for callers outside a local seat. Polkit's allow_any covers all such
 callers, including remote and sessionless processes. It grants no implicit or
-retained permission. Inactive local sessions remain denied. Release 13 denies
+retained permission. Inactive local sessions remain denied. The earlier local release 13 denied
 allow_any outright. On denial, the service uses logind for diagnostics only.
 Explicit profile changes and retries use interactive Apply when the driver
 needs a change. The service passes AllowUserInteraction to Polkit. The

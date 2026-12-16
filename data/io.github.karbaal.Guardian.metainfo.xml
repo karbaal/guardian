@@ -15,7 +15,7 @@
     <p>Apply a charge limit on supported hardware and enable optional background
     low-battery protection from a saved profile.</p>
   </description>
-  <url type="homepage">https://github.com/Karbaal</url>
+  <url type="homepage">https://github.com/karbaal/guardian</url>
   <launchable type="desktop-id">io.github.karbaal.Guardian.desktop</launchable>
   <content_rating type="oars-1.1"/>
 </component>

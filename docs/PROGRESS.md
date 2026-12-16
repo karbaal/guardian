@@ -335,3 +335,11 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [ ] Verify profile selection and cancellation through the GTK application.
   Native pause remains unsupported. Automatic override restoration and
   behavior near the threshold still need separate tests.
+
+## First public alpha
+
+- [x] Verify organization access and private reporting. Review public history,
+  remove personal metadata and package only tracked source.
+- [x] Verify the GPLv3 text and GPL-3.0-or-later declarations. Capture the GTK
+  dashboard and protection pages with isolated synthetic preferences.
+- [ ] Record final tagged build, lifecycle and release verification.

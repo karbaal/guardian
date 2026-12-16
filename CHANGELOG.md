@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.1
 
 - Apply charge limits when selecting a protection profile and verify the
   driver readback before showing the limit as applied.

@@ -1,10 +1,10 @@
 Name:           karbaal-guardian
 Version:        0.1.0
-Release:        %{?guardian_release}%{!?guardian_release:1}%{?dist}
+Release:        0.%{?guardian_release}%{!?guardian_release:1}.alpha.1%{?dist}
 Summary:        Laptop battery monitoring and protection for Fedora
 
 License:        GPL-3.0-or-later
-URL:            https://github.com/Karbaal
+URL:            https://github.com/karbaal/guardian
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
@@ -115,5 +115,8 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/%{app_id}.metain
 %{_mandir}/man1/guardian-gtk.1*
 
 %changelog
+* Wed Dec 16 2026 Karbaal - 0.1.0-0.1.alpha.1
+- First public alpha with authenticated end limits and optional monitoring.
+
 * Tue Dec 15 2026 Karbaal - 0.1.0-1
 - Package the read-only Guardian desktop application and CLI.

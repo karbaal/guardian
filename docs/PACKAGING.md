@@ -42,3 +42,11 @@ Preserve the user's XDG preferences. After upgrading, close the running
 Guardian instances and launch Guardian from its installed desktop entry.
 Verify the installed RPM and confirm that the launcher started a fresh
 process using the packaged executable.
+
+## First public alpha
+
+The Git tag is `v0.1.0-alpha.1`. Python uses `0.1.0a1`. RPM uses version
+`0.1.0` and release `0.1.alpha.1.fc45`, which sorts before the final release.
+The third build argument is the RPM build counter. Use 1 for the public build.
+Private development RPMs with release 1 through 13 sort higher. Avoid an
+in-place downgrade on those installations.
