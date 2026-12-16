@@ -2,11 +2,11 @@
 
 ## Identity
 
-Guardian by Karbaal uses the provisional desktop ID `io.github.karbaal.Guardian`
-and RPM and Python distribution name `karbaal-guardian`. The unqualified Python
-distribution name is occupied and similar names exist in the battery category.
-Recheck public registries, Fedora package and executable ownership, branding and
-control of the Karbaal GitHub namespace before public distribution.
+Guardian by Karbaal uses the desktop ID `io.github.karbaal.Guardian` and
+distribution name `karbaal-guardian`. The [GitHub project](https://github.com/karbaal/guardian)
+hosts the [first alpha](https://github.com/karbaal/guardian/releases/tag/v0.1.0-alpha.1).
+Download the Fedora RPM, SRPM and SHA256SUMS there. The alpha is unsigned.
+COPR and official distribution repositories remain future work.
 
 ## COPR preparation
 
@@ -16,17 +16,6 @@ distribution approval, configure COPR to build from a reviewed Git revision or
 approved SRPM with the spec in `packaging/fedora`. Use a release-only trigger and
 verify the successful RPM before announcing it. Keep prior known-good artifacts
 for rollback, and pause automation during incident investigation.
-
-Once a repository exists and has passed review, replace OWNER/PROJECT with
-its verified coordinates.
-
-```bash
-sudo dnf copr enable OWNER/PROJECT
-sudo dnf install karbaal-guardian
-sudo dnf upgrade karbaal-guardian
-sudo dnf remove karbaal-guardian
-sudo dnf copr disable OWNER/PROJECT
-```
 
 [Fedora COPR documentation](https://docs.pagure.org/copr.copr/)
 

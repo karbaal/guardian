@@ -342,4 +342,12 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
   remove personal metadata and package only tracked source.
 - [x] Verify the GPLv3 text and GPL-3.0-or-later declarations. Capture the GTK
   dashboard and protection pages with isolated synthetic preferences.
-- [ ] Record final tagged build, lifecycle and release verification.
+- [x] Build both Fedora 45 RPMs from annotated tag `v0.1.0-alpha.1`
+  (commit `33104e5`). Verify the source archive against Git, rebuild the
+  SRPM and compare the packaged Python files and embedded build identity.
+- [x] Pass 78 tests from source and 78 against extracted RPM files including
+  the installed policy. Pass Ruff formatting, lint and mypy. RPM lint reports
+  zero errors and ten locale and local source warnings.
+- [x] Exercise installation, upgrade to a higher build counter, preference
+  retention, launcher, user daemon and removal in isolated Fedora 45.
+  Verify both RPM digests and uploaded asset checksums.

@@ -21,7 +21,7 @@ jobs:
           gtk4 libadwaita upower xorg-x11-server-Xvfb xauth dbus-daemon
           rpm-build rpmlint pyproject-rpm-macros systemd-rpm-macros python3-pytest
           python3-setuptools python3-wheel desktop-file-utils appstream polkit hicolor-icon-theme
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Check and test
@@ -34,6 +34,7 @@ jobs:
           xvfb-run -a dbus-run-session -- env G_DEBUG=fatal-criticals .venv/bin/pytest -q
       - name: Build and verify RPMs
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           packaging/fedora/build.sh /tmp/guardian-rpm-1 HEAD 1
           packaging/fedora/build.sh /tmp/guardian-rpm-2 HEAD 2
           rpmlint -r packaging/fedora/karbaal-guardian.rpmlintrc /tmp/guardian-rpm-2/RPMS/noarch/*.rpm /tmp/guardian-rpm-2/SRPMS/*.rpm
