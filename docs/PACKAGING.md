@@ -50,3 +50,38 @@ The Git tag is `v0.1.0-alpha.1`. Python uses `0.1.0a1`. RPM uses version
 The third build argument is the RPM build counter. Use 1 for the public build.
 Private development RPMs with release 1 through 13 sort higher. Avoid an
 in-place downgrade on those installations.
+
+## COPR build for v0.1.0-alpha.1
+
+Use a full checkout and a new directory. Run the following from the repository root.
+
+```bash
+packaging/fedora/copr/prepare.sh "$PWD/dist/copr-alpha"
+```
+
+This checks the tag against the reviewed commit and compares the entire
+decompressed GitHub tar stream against a matching local Git archive.
+A packaging-only patch changes the source URL, unpack directory, commit
+check, changelog and RPM release. Application code, tests and license come
+from the tag. Release `0.2.alpha.1.fc45` sorts above the original GitHub
+alpha's `0.1.alpha.1.fc45`.
+
+Copy only the resulting SOURCES and SPECS directories into a disposable
+Fedora 45 builder at /tmp/guardian, together with the repository's lint
+configuration at /tmp/karbaal-guardian.rpmlintrc. Install the build tools
+listed in CI, including glibc-langpack-en for the locale rpmlint uses.
+
+```bash
+cd /tmp/guardian
+rpmbuild -ba --define "_topdir $PWD" --define "_buildhost build.guardian.invalid" SPECS/*.spec
+rpmlint -r /tmp/karbaal-guardian.rpmlintrc RPMS/noarch/*.rpm SRPMS/*.rpm
+rpm -K --nosignature RPMS/noarch/*.rpm SRPMS/*.rpm
+```
+
+The last command checks unsigned local digests. Verify public signatures
+separately. Compare the extracted SRPM spec and archive to the prepared inputs.
+
+In disposable Fedora 45, run the lifecycle script with the original GitHub
+RPM and the candidate binary. An optional third argument selects the DNF
+repository ID for the upgrade transaction. In that mode, supply the downloaded
+public binary as the second argument for version verification.

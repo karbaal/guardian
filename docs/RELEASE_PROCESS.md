@@ -31,3 +31,31 @@ the SRPM. Both RPMs carry valid digests and no distribution signature. RPM
 lint reported zero errors and warnings about the local source URL, build
 locale, and changelog release number. AppStream validation passed with
 pedantic notices about the mixed-case ID and missing release history.
+
+## COPR publication gate
+
+Use only the approved Fedora 45 x86_64 chroot. Keep automatic branch
+following, network access during RPM builds and SCM rebuilds off.
+Review [the prepared inputs](PACKAGING.md#copr-build-for-v010-alpha1).
+Authenticate through the [COPR API page](https://copr.fedorainfracloud.org/api/).
+Store credentials outside the checkout with owner-only permissions.
+Verify the authenticated owner and permissions. Submit only the reviewed SRPM.
+
+Before announcing a build, use disposable Fedora to enable the repository,
+inspect metadata, check the project key and RPM signature, and install by
+package name. Verify the source commit in the CLI, desktop, session monitor,
+upgrade from the previous RPM, preferences and removal. Remove the repository
+and confirm that it is gone. Record the build link and results.
+
+### Future automation
+
+Prefer a GitHub release publication event with a protected deployment
+environment and required approval. Keep submission manual until that gate
+is tested. Use a read-only preparation job to resolve the approved tag,
+verify the public archive, build the SRPM and record its digest. Review
+packaging changes separately. A submission job should consume only that
+approved artifact, recheck its digest and use a restricted COPR builder
+account with rotated credentials. Keep credentials out of build jobs and
+logs. Pin actions by commit, serialize submissions by tag and check for
+existing builds before retrying. Never upload from pull requests or pushes
+to development branches.

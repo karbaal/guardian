@@ -38,15 +38,16 @@ for rollback, and pause automation during incident investigation.
 
 | Setting | Prepared value |
 |---|---|
-| Project | `karbaal-guardian` under the owner-confirmed COPR namespace |
+| Project | `guardian` under the authenticated COPR owner |
 | Package | `karbaal-guardian` |
 | Chroot | `fedora-45-x86_64` only |
-| Build source | Reviewed local SRPM from the candidate revision |
-| RPM spec | `packaging/fedora/karbaal-guardian.spec`, included in the SRPM |
+| Build source | Reviewed SRPM from `v0.1.0-alpha.1` |
+| RPM spec | Tagged spec with the [COPR patch](../packaging/fedora/copr/alpha.1.patch) |
 | Source and dependencies | Source archive inside the SRPM and Fedora's standard repositories |
 | Triggers | Manual submission. Keep SCM webhooks and auto-rebuild disabled for the first test build |
-| Publication gate | Owner approval for the repository, artifact upload and first COPR build |
+| Publication gate | Verify a signed package and installation from the public repository |
 
-Using a self-contained SRPM avoids a temporary public source URL or upload of
-a local working tree. Verify the resulting COPR artifacts in a fresh Fedora
-installation before publishing install instructions.
+The [COPR preparation guide](PACKAGING.md#copr-build-for-v010-alpha1)
+describes the public archive and release counter. Follow the
+[publication gate](RELEASE_PROCESS.md#copr-publication-gate) before
+announcing support.

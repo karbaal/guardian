@@ -5,6 +5,8 @@ set -euo pipefail
 
 old_rpm=${1:?Pass the older RPM}
 new_rpm=${2:?Pass the newer RPM}
+# Optional repository ID for testing the actual DNF upgrade path.
+repo=${3:-}
 name=karbaal-guardian
 app=io.github.karbaal.Guardian
 test "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$old_rpm")" != \
@@ -30,13 +32,26 @@ profile = replace(
 save_profiles(path, original.save(profile), expected=original)
 PREFERENCES
 sha256sum "$config"/karbaal-guardian/{preferences,profiles}.json > "$config/user-data.sha256"
-dnf -y upgrade "$new_rpm"
+if [[ -n "$repo" ]]; then
+    dnf -y --repo="$repo" upgrade "$name"
+else
+    dnf -y upgrade "$new_rpm"
+fi
 test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")" = \
      "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$new_rpm")"
 rpm -V "$name"
 version_release=$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$name")
 version=$(guardian --version)
 [[ "$version" = "Guardian $version_release ("*")" ]]
+# Containers without battery telemetry may return 1 after printing the report.
+check_cli() {
+    local output
+    output=$(guardian "$@" || test "$?" = 1)
+    grep -q '^Observed at ' <<< "$output"
+}
+check_cli status
+check_cli battery info
+check_cli charge status
 diagnostics=$(guardian diagnose || test "$?" = 1)
 grep -Fx "Running Guardian: ${version#Guardian }" <<< "$diagnostics"
 grep -Fx "Installed Guardian RPM: ${version#Guardian }" <<< "$diagnostics"

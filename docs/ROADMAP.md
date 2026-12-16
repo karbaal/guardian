@@ -11,7 +11,7 @@ monitor and authenticated charging service. The following work remains.
    experimental until interruption and restoration are repeatable.
 4. Test power actions separately on prepared systems, including a supervised
    hibernate and resume cycle with explicit approval.
-5. Introduce signed artifacts, widen Fedora coverage and review distribution
-   options before a stable release.
+5. Validate signed COPR distribution on Fedora 45 x86_64. Require a clean
+   install and upgrade for each additional target before claiming support.
 
 See the [hardware matrix](HARDWARE_SUPPORT.md) and [test history](PROGRESS.md).

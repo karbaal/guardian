@@ -1,0 +1,54 @@
+--- karbaal-guardian.spec
++++ karbaal-guardian.spec
+@@ -1,11 +1,12 @@
+ Name:           karbaal-guardian
+ Version:        0.1.0
+-Release:        0.%{?guardian_release}%{!?guardian_release:1}.alpha.1%{?dist}
++Release:        0.2.alpha.1%{?dist}
+ Summary:        Laptop battery monitoring and protection for Fedora
+
+ License:        GPL-3.0-or-later
+ URL:            https://github.com/karbaal/guardian
+-Source0:        %{name}-%{version}.tar.gz
++%global commit 33104e5d7ae13b7062430ce8d05a9718330ed973
++Source0:        https://github.com/karbaal/guardian/archive/%{commit}/guardian-%{commit}.tar.gz
+ BuildArch:      noarch
+
+ BuildRequires:  python3-devel
+@@ -33,7 +34,7 @@
+ controls for supported hardware.
+
+ %prep
+-%autosetup
++%autosetup -n guardian-%{commit}
+
+ %generate_buildrequires
+ %pyproject_buildrequires
+@@ -48,7 +49,6 @@
+ %{python3} - "%{SOURCE0}" "%{version}" "%{release}" \
+     "%{buildroot}%{python3_sitelib}/karbaal_guardian/_rpm_build.json" <<'PYTHON'
+ import json
+-import re
+ import sys
+ import tarfile
+ from pathlib import Path
+@@ -56,8 +56,8 @@
+ source, version, release, output = sys.argv[1:]
+ with tarfile.open(source) as archive:
+     commit = next(iter(archive)).pax_headers.get("comment", "")
+-if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
+-    raise SystemExit("Guardian Source0 must be a Git archive of a commit")
++if commit != "%{commit}":
++    raise SystemExit("Guardian Source0 must match the reviewed release commit")
+ metadata = {"version": version, "rpm_release": release, "commit": commit}
+ Path(output).write_text(json.dumps(metadata) + "\n", encoding="utf-8")
+ PYTHON
+@@ -115,5 +115,8 @@
+ %{_mandir}/man1/guardian-gtk.1*
+
+ %changelog
++* Wed Dec 16 2026 Karbaal - 0.1.0-0.2.alpha.1
++- Build the first public alpha from its pinned upstream archive for COPR.
++
+ * Wed Dec 16 2026 Karbaal - 0.1.0-0.1.alpha.1
+ - First public alpha with authenticated end limits and optional monitoring.

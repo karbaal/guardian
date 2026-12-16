@@ -351,3 +351,14 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [x] Exercise installation, upgrade to a higher build counter, preference
   retention, launcher, user daemon and removal in isolated Fedora 45.
   Verify both RPM digests and uploaded asset checksums.
+
+## Fedora COPR preparation
+
+- [x] Confirm that COPR lists fedora-45-x86_64. Verify the public archive
+  against the exact Git tree and commit of the first alpha.
+- [x] Build the downstream RPM and SRPM locally. Verify GPL-3.0-or-later,
+  source payload, digests and RPM lint with zero errors and zero warnings.
+- [x] Pass 78 tests, Ruff and mypy. Test the local upgrade from the GitHub
+  alpha in isolated Fedora 45, including all CLI commands, desktop launch,
+  preferences, background daemon lifecycle and package removal.
+- [ ] Verify public COPR metadata, signing, installation, upgrade and removal.
