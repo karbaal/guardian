@@ -319,3 +319,19 @@ prepared locally. Fedora 45 x86_64 is the verified environment.
 - [ ] Verify immediate interruption and Resume in one supervised cycle.
   Characterize effective limits and hysteresis, then validate recovery on
   unplug, restart, reboot and failed restoration before enabling a fallback.
+
+## Supervised charging service verification
+
+- [x] With AC connected and charge above 80%, verify the initial 60% limit.
+  Use the installed release 13 service with the updated Polkit policy.
+  Authenticate each Apply request and independently confirm kernel readback
+  at 100%, 80% and finally 60%. Confirm the service reports 60% with no
+  override active.
+- [x] Observe charging and increasing stored energy at 100%, then a transition
+  to not charging at 80%. Stored energy remained level over 15 seconds at
+  each lower limit. This exercise used the service directly and left saved
+  profiles unchanged.
+- [x] Pass 78 tests, Ruff formatting and lint checks, and source mypy.
+- [ ] Verify profile selection and cancellation through the GTK application.
+  Native pause remains unsupported. Automatic override restoration and
+  behavior near the threshold still need separate tests.

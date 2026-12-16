@@ -111,7 +111,7 @@ approval immediately before running the test.
 | Capability | end-threshold test laptop on Fedora 45 |
 |---|---|
 | End threshold | Verified write and kernel readback through Guardian |
-| Charge inhibition above the limit | Observed on AC above the configured limit. The kernel reported idle or discharge and stored energy did not increase during the sample |
+| Charging response on AC | With charge above 80%, raising the end limit from 60% to 100% resumed charging and stored energy increased. Lowering it to 80% stopped charging. Energy stayed flat during separate 15-second samples at 80% and after restoring 60%. |
 | Start threshold | Unsupported by the observed driver interface |
 | Manual pause and resume | Unsupported by the observed driver interface |
 | Temporary full charge and restoration | Supported end-limit interface. Round trip verified on synthetic devices. The live request from a remote GNOME session was denied by Polkit before a write |
